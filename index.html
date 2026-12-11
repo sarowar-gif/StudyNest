@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StudyNest — Everything you are learning, kept in one place</title>
+<meta name="description" content="StudyNest is a free learner hub. Create your own account, then store your education programmes, notes and homework in one place and track your progress.">
+<meta name="keywords" content="StudyNest, learner hub, education programmes, study notes, homework tracker">
+<meta name="robots" content="index, follow">
+<meta property="og:title" content="StudyNest — Everything you are learning, kept in one place">
+<meta property="og:description" content="Create your own account, store your education programmes, notes and homework, and track your progress.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"StudyNest","applicationCategory":"EducationalApplication","description":"A free learner hub to store education programmes, notes and homework."}</script>
+<link rel="stylesheet" href="styles.css">
+<script>
+// Apply the saved colour mode before first paint (no white flash in dark mode).
+try {
+  var __sess = JSON.parse(localStorage.getItem("studynest:session") || "null");
+  var __choice = "system";
+  if (__sess && __sess.email) {
+    __choice = localStorage.getItem("studynest:" + __sess.email + ":learner-hub-theme-mode")
+      || localStorage.getItem("studynest:" + __sess.email + ":theme")
+      || localStorage.getItem("studynest:theme") || "system";
+  } else {
+    __choice = localStorage.getItem("studynest:theme") || "system";
+  }
+  var __dark = __choice === "dark" || (__choice === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", __dark ? "dark" : "light");
+} catch (e) { document.documentElement.setAttribute("data-theme", "light"); }
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-left">
+    <button id="menuBtn" class="hamburger hidden" aria-label="Open menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+      <i id="menuDot" class="menu-dot hidden" title="Homework overdue"></i>
+    </button>
+    <div class="brand"><svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/><path d="M22 10v6"/></svg> <strong>StudyNest</strong></div>
+  </div>
+  <div class="header-right">
+    <div class="mode-wrap">
+      <button id="modeBtn" class="mode-btn" type="button" aria-label="Colour mode" aria-haspopup="true" aria-expanded="false">
+        <span id="modeBtnIcon"></span>
+      </button>
+      <div id="modeMenu" class="mode-menu hidden" role="menu" aria-label="Colour mode">
+        <button class="mode-option" data-mode-choice="light" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg> Light</button>
+        <button class="mode-option" data-mode-choice="dark" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Dark</button>
+        <button class="mode-option" data-mode-choice="system" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg> System</button>
+      </div>
+    </div>
+    <button id="accountBtn" class="account-btn hidden" type="button"><span id="accountBtnAvatar" class="account-btn-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span> Account</button>
+  </div>
+</header>
+
+
+<div id="menuBackdrop" class="menu-backdrop" aria-hidden="true"></div>
+<div id="menuPanel" class="menu-panel" role="menu" aria-label="Sections">
+    <div class="drawer-head">
+      <div class="drawer-logo"><span class="drawer-logo-mark">📖</span> <strong>StudyNest</strong></div>
+      <button id="menuClose" class="drawer-close" type="button" aria-label="Close menu">✕</button>
+    </div>
+    <div class="drawer-body">
+      <p class="drawer-label">Workspace</p>
+      <button class="menu-item" data-tab="home">🏠 Home</button>
+      <button class="menu-item" data-tab="programmes">📚 Programmes</button>
+      <button class="menu-item" data-tab="notes">📝 Notes</button>
+      <button class="menu-item" data-tab="homework">✅ Homework <span id="menuHwBadge" class="badge hidden" title="Homework overdue"></span></button>
+      <div class="menu-divider"></div>
+      <p class="drawer-label">Planning</p>
+      <button class="menu-item" data-tab="calendar">📅 Calendar</button>
+      <button class="menu-item" data-tab="goals">🎯 Goals</button>
+      <button class="menu-item" data-tab="resources">📁 Resources</button>
+      <button class="menu-item" data-tab="timer">⏱️ Timer</button>
+      <button class="menu-item" data-tab="report">📊 Report</button>
+      <button class="menu-item hidden" id="ownerMenuItem" data-tab="owner">🛡️ Owner panel</button>
+      <div class="menu-divider"></div>
+      <p class="menu-mode-title">Mode</p>
+      <button class="menu-item mode-item" data-theme-choice="light" type="button">☀️ Light mode <span class="mode-check">✓</span></button>
+      <button class="menu-item mode-item" data-theme-choice="dark" type="button">🌙 Dark mode <span class="mode-check">✓</span></button>
+      <button class="menu-item mode-item" data-theme-choice="system" type="button">🖥️ System mode <span class="mode-check">✓</span></button>
+      <p class="tiny menu-mode-note">System mode follows your device. Your choice is saved with your account.</p>
+    </div>
+  </div>
+
+<main>
+  <!-- LANDING / AUTH SCREEN (logged out) -->
+  <section id="authScreen" class="landing">
+    <div class="landing-grid">
+      <div class="hero">
+        <p class="logo-line"><span class="logo-mark">🎓</span> <strong>StudyNest</strong></p>
+        <h1>StudyNest: everything you are learning, kept in one place.</h1>
+        <p class="lede">Store your education programmes, your notes and your homework — under your own account, so only you see them.</p>
+        <ul class="features">
+          <li>
+            <span class="feature-icon">📚</span>
+            <div><strong>Your programmes</strong><p>A degree, a course — each with its subjects, dates and goal.</p></div>
+          </li>
+          <li>
+            <span class="feature-icon">📝</span>
+            <div><strong>Your notes</strong><p>Write notes inside each programme and subject, pin the important ones, search them all.</p></div>
+          </li>
+          <li>
+            <span class="feature-icon">✅</span>
+            <div><strong>Your homework</strong><p>Deadlines, priorities and progress — see what is due next and what is overdue.</p></div>
+          </li>
+        </ul>
+      </div>
+      <div class="card auth-card">
+        <div class="tabs">
+          <button id="tabSignin" class="tab active" type="button">Sign in</button>
+          <button id="tabCreate" class="tab" type="button">Create account</button>
+        </div>
+        <h2 id="authTitle">Welcome back to StudyNest</h2>
+        <p class="muted" id="authSub">Sign in to see your programmes, notes and homework.</p>
+        <form id="authForm">
+          <div id="nameField" class="hidden">
+            <label for="authName">Your name</label>
+            <input id="authName" type="text" placeholder="e.g. Alex" autocomplete="name">
+          </div>
+          <label for="authEmail">Email</label>
+          <input id="authEmail" type="email" placeholder="you@example.com" required autocomplete="email">
+          <label for="authPass">Password</label>
+          <div class="pass-wrap">
+            <input id="authPass" type="password" placeholder="At least 8 characters" required minlength="8" autocomplete="current-password">
+            <button type="button" class="eye" data-eye="authPass" aria-label="Show password">👁️</button>
+          </div>
+          <div id="confirmField" class="hidden">
+            <label for="authPass2">Confirm password</label>
+            <div class="pass-wrap">
+              <input id="authPass2" type="password" placeholder="Type your password again" autocomplete="new-password">
+              <button type="button" class="eye" data-eye="authPass2" aria-label="Show password">👁️</button>
+            </div>
+          </div>
+          <p id="authError" class="error hidden"></p>
+          <button type="submit" id="authSubmit" class="btn primary big">Sign in</button>
+        </form>
+        <p class="switch"><span id="switchText">New to StudyNest?</span> <a href="#" id="switchLink">Create account</a></p>
+        <p class="tiny">Demo note: accounts are stored in this browser only (localStorage). No data leaves your computer.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOGGED-IN HUB -->
+  <section id="appScreen" class="hidden">
+    <!-- The ONLY banner in the app: Home only. -->
+    <div class="hero-banner" id="heroBanner"></div>
+
+    <!-- HOME TAB -->
+    <div id="tab-home" class="tab-panel">
+      <div class="hub-wrap home-full">
+        <h1 class="greeting" id="greeting">Hello, Alex</h1>
+        <p class="muted" id="dateLine"></p>
+
+        <div id="motivationBox" class="motivation hidden">
+          <blockquote class="motivation-text" id="motivationText"></blockquote>
+          <div class="motivation-votes">
+            <button id="likeBtn" class="vote-btn" type="button">👍 Like · <span id="likeCount">0</span></button>
+            <button id="dislikeBtn" class="vote-btn" type="button">👎 Dislike · <span id="dislikeCount">0</span></button>
+          </div>
+          <div id="motivationOwnerBtns" class="motivation-owner-btns hidden">
+            <button id="motivationEditBtn" class="btn ghost" type="button">Edit</button>
+            <button id="motivationRemove" class="btn ghost" type="button">Remove</button>
+          </div>
+        </div>
+        <p id="motivationEmpty" class="muted hidden">No motivation sentence yet.</p>
+        <div id="motivationOwner" class="motivation-owner hidden">
+          <div id="motivationEditRow">
+            <input id="motivationInput" type="text" maxlength="240" placeholder="Write a motivation sentence for everyone...">
+            <button id="motivationSave" class="btn primary" type="button">Save</button>
+            <button id="motivationCancel" class="btn ghost hidden" type="button">Cancel</button>
+          </div>
+        </div>
+
+        <div class="quick-add">
+          <button class="btn outline-pill" data-sheet="programmes">+ Programme</button>
+          <button class="btn outline-pill" data-sheet="notes">+ Note</button>
+          <button class="btn outline-pill" data-sheet="homework">+ Homework</button>
+        </div>
+
+        <div id="emptyHome" class="empty-panel">
+          <h2>Start with your first programme</h2>
+          <p class="muted">A programme is anything you are studying — your degree, a programming course. Add it once, then keep its subjects, notes and homework inside it.</p>
+          <ol class="steps">
+            <li><strong>1.</strong> Add a programme with its goal and dates.</li>
+            <li><strong>2.</strong> Add its subjects, like Mathematics or Data Structures.</li>
+            <li><strong>3.</strong> Store notes and homework as you study.</li>
+          </ol>
+          <button class="btn primary" data-sheet="programmes">Add my first programme</button>
+        </div>
+
+        <div id="homeContent" class="hidden">
+          <div class="stats">
+            <div class="stat"><span id="statProgrammes">0</span><label>Programmes</label></div>
+            <div class="stat"><span id="statNotes">0</span><label>Notes</label></div>
+            <div class="stat"><span id="statHomework">0</span><label>Homework open</label></div>
+            <div class="stat"><span id="statDone">0 · 0%</span><label>Homework done</label></div>
+          </div>
+          <div class="section-head"><h2>Due next</h2><button class="link-btn" data-goto="homework" type="button">All homework</button></div>
+          <div id="dueList" class="list"></div>
+          <div class="section-head"><h2>Your programmes</h2><button class="link-btn" data-goto="programmes" type="button">See all</button></div>
+          <div id="homeProgGrid" class="prog-grid"></div>
+          <div class="section-head"><h2>Recent notes</h2><button class="link-btn" data-goto="notes" type="button">All notes</button></div>
+          <div id="recentNotes" class="list"></div>
+        </div>
+
+        <div class="card attach-card">
+          <h2>Home attachments</h2>
+          <p class="muted">Keep a picture, PDF, video or link on your home page — only if you want to.</p>
+          <div id="homeAttachList"></div>
+          <div class="attach-actions">
+            <label class="btn outline-pill attach-file-btn">📎 Attach picture, PDF, video or file<input type="file" id="homeAttachFile" multiple hidden></label>
+            <button class="btn attach-link-btn" id="homeAttachAddLinkBtn" type="button">🔗 Add a link</button>
+          </div>
+          <div class="attach-link-form hidden" id="homeAttachLinkForm">
+            <input id="homeAttachUrl" type="text" placeholder="Paste a link https://...">
+            <input id="homeAttachTitle" type="text" placeholder="Link title (optional)">
+            <button class="btn primary" id="homeAttachSaveLink" type="button">Save link</button>
+          </div>
+          <p class="tiny">Only if you want to. Picture, PDF, video, audio or document, up to 10 MB each — for a long video, add its link instead.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROGRAMMES TAB -->
+    <div id="tab-programmes" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <div class="page-head">
+          <div><h1>Programmes</h1><p class="muted">Everything you are studying, each in its own place.</p></div>
+          <button class="btn primary" data-sheet="programmes" type="button">+ Programme</button>
+        </div>
+        <div id="progGrid" class="prog-grid"></div>
+      </div>
+    </div>
+
+    <!-- PROGRAMME DETAIL -->
+    <div id="tab-progdetail" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <button class="link-btn back-link" data-goto="programmes" type="button">‹ All programmes</button>
+        <div id="progDetailContent"></div>
+      </div>
+    </div>
+
+    <!-- NOTES TAB -->
+    <div id="tab-notes" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <div class="page-head">
+          <div><h1>Notes</h1><p class="muted" id="notesSubtitle">Your notes, pinned ones first.</p></div>
+          <button class="btn primary" data-sheet="notes" type="button">+ Note</button>
+        </div>
+        <div class="filter-row">
+          <input id="noteSearch" type="search" placeholder="Search notes...">
+          <select id="noteProgFilter" aria-label="Filter by programme"></select>
+        </div>
+        <div id="noteColourFilter" class="colour-filter hidden"></div>
+        <div id="notesGrid" class="notes-grid"></div>
+      </div>
+    </div>
+
+    <!-- HOMEWORK TAB -->
+    <div id="tab-homework" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <div class="page-head">
+          <div><h1>Homework</h1><p class="muted">Tick the circle when a task is done.</p></div>
+          <button class="btn primary" data-sheet="homework" type="button">+ Homework</button>
+        </div>
+        <input id="hwSearch" type="search" placeholder="Search homework...">
+        <div id="hwFilterPills" class="filter-pills"></div>
+        <div id="hwColourFilter" class="colour-filter hidden"></div>
+        <div id="hwList" class="list divided"></div>
+      </div>
+    </div>
+
+    <!-- CALENDAR TAB -->
+    <div id="tab-calendar" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <div class="page-head">
+          <div><h1>Calendar</h1><p class="muted">All your homework deadlines in one month view. Tap a day to see what is due.</p></div>
+        </div>
+        <div class="cal-layout">
+          <div class="cal-main">
+            <div class="cal-head">
+              <button id="calPrev" class="btn ghost" type="button">‹</button>
+              <h2 id="calTitle"></h2>
+              <span class="cal-nav-btns"><button id="calToday" class="btn ghost" type="button">Today</button><button id="calNext" class="btn ghost" type="button">›</button></span>
+            </div>
+            <div id="calGrid" class="cal-grid"></div>
+            <p class="tiny cal-legend"><span class="legend-chip legend-due">Due</span> <span class="legend-chip legend-overdue">Overdue</span> <span class="legend-chip legend-done">Done</span></p>
+            <p class="tiny muted">Homework without a due date does not appear on the calendar — add a due date to see it here.</p>
+            <div class="cal-due-box">
+              <h2 id="calDueTitle">Due today</h2>
+              <div id="calDueList" class="list"></div>
+            </div>
+          </div>
+          <div class="cal-side">
+            <h2>Due this week</h2>
+            <div id="dueWeekList" class="list"></div>
+          </div>
+        </div>
+        <div class="card form-card">
+          <form id="dateForm">
+            <h2>Add a special date</h2>
+            <p class="muted">Click a day on the calendar first, then save it here — a birthday, an exam, a holiday.</p>
+            <label>Date <input id="dateDate" type="date" required></label>
+            <label>Title <input id="dateTitle" required placeholder="e.g. Mama's birthday"></label>
+            <div class="form-row">
+              <label>Type <select id="dateType">
+                <option>Birthday</option>
+                <option>Exam</option>
+                <option>Holiday</option>
+                <option>Event</option>
+                <option>Other</option>
+              </select></label>
+              <label>Note <input id="dateNote" placeholder="Optional note"></label>
+            </div>
+            <label class="check-line"><input id="dateYearly" type="checkbox" checked> Repeat every year</label>
+            <div class="attach-box">
+              <label>Attachments (optional) — pictures, PDF, video or a link</label>
+              <input id="dateAttachFile" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple>
+              <div class="attach-link-row">
+                <input id="dateAttachUrl" type="text" placeholder="Paste a link https://...">
+                <input id="dateAttachTitle" type="text" placeholder="Link title (optional)">
+                <button type="button" class="btn ghost" id="dateAttachAddLink">+ Add link</button>
+              </div>
+              <div id="dateAttachPreview"></div>
+              <p class="tiny">Pictures are made smaller automatically. Files up to 10 MB each.</p>
+            </div>
+            <div class="colour-picker" data-colour-picker="date"></div>
+            <button class="btn primary" type="submit">Save date</button> <button type="button" class="btn ghost edit-cancel hidden">Cancel</button>
+          </form>
+        </div>
+        <h2>Your special dates</h2>
+        <div id="dateList" class="list"></div>
+        <div class="card attach-card">
+          <h2>Calendar attachments</h2>
+          <p class="muted">Keep a picture, PDF, video or link with your calendar — only if you want to. Only you can see these.</p>
+          <div id="calendarAttachList"></div>
+          <div class="attach-actions">
+            <label class="btn outline-pill attach-file-btn">📎 Attach picture, PDF, video or file<input type="file" id="calendarAttachFile" multiple hidden></label>
+            <button class="btn attach-link-btn" id="calendarAttachAddLinkBtn" type="button">🔗 Add a link</button>
+          </div>
+          <div class="attach-link-form hidden" id="calendarAttachLinkForm">
+            <input id="calendarAttachUrl" type="text" placeholder="Paste a link https://...">
+            <input id="calendarAttachTitle" type="text" placeholder="Link title (optional)">
+            <button class="btn primary" id="calendarAttachSaveLink" type="button">Save link</button>
+          </div>
+          <p class="tiny">Only if you want to. Picture, PDF, video, audio or document, up to 10 MB each — for a long video, add its link instead.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- GOALS TAB -->
+    <div id="tab-goals" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <div class="page-head">
+          <div><h1>Goals</h1><p class="muted">For example: finish 12 chapters by the end of the month, or study 30 hours this week.</p></div>
+          <button class="btn primary" data-sheet="goals" type="button">+ Goal</button>
+        </div>
+        <div id="goalColourFilter" class="colour-filter hidden"></div>
+        <div id="goalList" class="goal-grid"></div>
+      </div>
+    </div>
+
+    <!-- RESOURCES TAB -->
+    <div id="tab-resources" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <div class="page-head">
+          <div><h1>Resources</h1><p class="muted">Files and links for each subject, kept in one place.</p></div>
+          <button class="btn primary" data-sheet="resources" type="button">+ Resource</button>
+        </div>
+        <div class="filter-row">
+          <input id="resSearch" type="search" placeholder="Search resources...">
+          <select id="resProgFilter" aria-label="Filter by programme"></select>
+        </div>
+        <div id="resColourFilter" class="colour-filter hidden"></div>
+        <div id="resList" class="list divided"></div>
+      </div>
+    </div>
+
+    <!-- TIMER TAB -->
+    <div id="tab-timer" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <h1>Study timer</h1>
+        <p class="muted" id="timerIntro">Choose your own minutes below — focus for 60, then take a 5-minute break. Finished study sessions are saved to your day automatically.</p>
+        <div class="timer-grid">
+          <div class="card timer-card">
+            <div class="timer-seg">
+              <button id="modeStudy" class="seg-btn active" type="button">Study 60 min</button>
+              <button id="modeBreak" class="seg-btn" type="button">Break 5 min</button>
+            </div>
+            <h2>Choose your minutes</h2>
+            <div class="timer-settings">
+              <div class="timer-setting">
+                <label for="studyMinutes">Study minutes</label>
+                <input id="studyMinutes" type="number" min="1" max="720" step="1" value="60">
+                <div class="timer-presets" data-target="studyMinutes">
+                  <button type="button" data-min="15">15</button>
+                  <button type="button" data-min="25">25</button>
+                  <button type="button" data-min="30">30</button>
+                  <button type="button" data-min="45">45</button>
+                  <button type="button" data-min="60">60</button>
+                  <button type="button" data-min="90">90</button>
+                </div>
+              </div>
+              <div class="timer-setting">
+                <label for="breakMinutes">Break minutes</label>
+                <input id="breakMinutes" type="number" min="1" max="180" step="1" value="5">
+                <div class="timer-presets" data-target="breakMinutes">
+                  <button type="button" data-min="5">5</button>
+                  <button type="button" data-min="10">10</button>
+                  <button type="button" data-min="15">15</button>
+                  <button type="button" data-min="20">20</button>
+                </div>
+              </div>
+            </div>
+            <div class="timer-ring" id="timerRing">
+              <div class="timer-ring-inner">
+                <div id="timerDisplay" class="timer-display">60:00</div>
+                <p class="muted timer-status" id="timerStatus">Ready to study</p>
+              </div>
+            </div>
+            <div class="timer-actions">
+              <button id="timerStart" class="btn primary" type="button">Start</button>
+              <button id="timerReset" class="btn ghost" type="button">Reset</button>
+            </div>
+            <div class="timer-actions">
+              <button id="timerFinish" class="btn success hidden" type="button">Finish &amp; save</button>
+            </div>
+            <p class="muted timer-centre" id="timerNote">Ready when you are.</p>
+            <p class="timer-centre"><strong>Studied today:</strong> <span id="todayMinutes">0 min</span> · <strong>This week:</strong> <span id="weekMinutes">0 min</span></p>
+          </div>
+          <div class="timer-side">
+            <div class="card timer-side-card">
+              <h2>Last 7 days</h2>
+              <div id="timerWeekChart" class="timer-bars"></div>
+            </div>
+            <div class="card timer-side-card">
+              <h2>Studied without the timer?</h2>
+              <p class="muted">Add minutes you studied away from the timer.</p>
+              <div class="manual-row">
+                <input id="manualMinutes" type="number" min="1" max="720" step="1" placeholder="Minutes">
+                <button id="manualAddBtn" class="btn primary" type="button">Add</button>
+              </div>
+              <p class="muted tiny" id="manualNote"></p>
+            </div>
+            <div class="card timer-side-card">
+              <h2>Recent sessions</h2>
+              <div id="timerSessions" class="list"></div>
+            </div>
+          </div>
+        </div>
+        <div class="card attach-card">
+          <h2>Timer attachments</h2>
+          <p class="muted">Keep a picture, PDF, video or link with your timer — only if you want to. Only you can see these.</p>
+          <div id="timerAttachList"></div>
+          <div class="attach-actions">
+            <label class="btn outline-pill attach-file-btn">📎 Attach picture, PDF, video or file<input type="file" id="timerAttachFile" multiple hidden></label>
+            <button class="btn attach-link-btn" id="timerAttachAddLinkBtn" type="button">🔗 Add a link</button>
+          </div>
+          <div class="attach-link-form hidden" id="timerAttachLinkForm">
+            <input id="timerAttachUrl" type="text" placeholder="Paste a link https://...">
+            <input id="timerAttachTitle" type="text" placeholder="Link title (optional)">
+            <button class="btn primary" id="timerAttachSaveLink" type="button">Save link</button>
+          </div>
+          <p class="tiny">Only if you want to. Picture, PDF, video, audio or document, up to 10 MB each — for a long video, add its link instead.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- REPORT TAB -->
+    <div id="tab-report" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <h1>Progress report</h1>
+        <p class="muted" id="repWeekTitle">Your week so far</p>
+        <div class="stats">
+          <div class="stat"><span id="repHomework">0</span><label>Homework done this week</label></div>
+          <div class="stat"><span id="repNotes">0</span><label>Notes written this week</label></div>
+          <div class="stat"><span id="repStudy">0 min</span><label>Study time this week</label></div>
+          <div class="stat"><span id="repGoals">0 of 0</span><label>Goals achieved</label></div>
+        </div>
+        <div id="repEmpty" class="empty-panel">
+          <h2>Nothing yet this week</h2>
+          <p class="muted">No homework finished, no notes written and no study time logged yet. Add a note, finish some homework or start the timer.</p>
+        </div>
+        <p id="repSummary" class="summary-line hidden"></p>
+        <div class="report-cols">
+          <div class="card">
+            <h2>Study time each day</h2>
+            <div id="repChart" class="timer-bars"></div>
+          </div>
+          <div class="card">
+            <h2>Day by day</h2>
+            <div id="repDays" class="list"></div>
+          </div>
+        </div>
+        <div id="repGoalsCard" class="card hidden">
+          <h2>Your goals</h2>
+          <div id="repGoalsList" class="list"></div>
+        </div>
+        <p class="muted" id="repAllTime"></p>
+        <div class="card attach-card">
+          <h2>Report attachments</h2>
+          <p class="muted">Keep a picture, PDF, video or link with your report — only if you want to. Only you can see these.</p>
+          <div id="reportAttachList"></div>
+          <div class="attach-actions">
+            <label class="btn outline-pill attach-file-btn">📎 Attach picture, PDF, video or file<input type="file" id="reportAttachFile" multiple hidden></label>
+            <button class="btn attach-link-btn" id="reportAttachAddLinkBtn" type="button">🔗 Add a link</button>
+          </div>
+          <div class="attach-link-form hidden" id="reportAttachLinkForm">
+            <input id="reportAttachUrl" type="text" placeholder="Paste a link https://...">
+            <input id="reportAttachTitle" type="text" placeholder="Link title (optional)">
+            <button class="btn primary" id="reportAttachSaveLink" type="button">Save link</button>
+          </div>
+          <p class="tiny">Only if you want to. Picture, PDF, video, audio or document, up to 10 MB each — for a long video, add its link instead.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACCOUNT TAB -->
+    <div id="tab-account" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <h1>Your Account</h1>
+        <p class="muted" id="accountTitle"></p>
+
+        <div class="card profile-top">
+          <div class="profile-head">
+            <div id="avatarBox" class="avatar avatar-lg">?</div>
+            <div class="profile-top-text">
+              <h2 id="profileName"></h2>
+              <p class="muted" id="profileEmail"></p>
+              <p class="muted" id="profileFrom"></p>
+              <p id="profileEdu"></p>
+              <p id="profileSubjects"></p>
+              <p id="profileBio"></p>
+              <p id="profileEmptyText" class="muted hidden">No profile details saved yet. Click Edit profile to add your picture, where you are from and your study background.</p>
+            </div>
+          </div>
+          <button id="editProfileBtn" class="btn primary" type="button">Edit profile</button>
+        </div>
+
+        <div class="account-cols">
+          <div class="card form-card">
+            <h2>Account settings</h2>
+            <div id="profileFormWrap">
+              <form id="profileForm">
+                <label>Profile picture
+                  <input id="photoInput" type="file" accept="image/*">
+                </label>
+                <p class="tiny">Pick a picture from your device. Big pictures are made smaller automatically (max 512 px).</p>
+                <div class="account-actions">
+                  <button id="removePhotoBtn" class="btn ghost" type="button">Remove picture</button>
+                </div>
+                <label>Your Name <input id="profName" required></label>
+                <div class="form-row">
+                  <label>Country <input id="profCountry" placeholder="e.g. Bangladesh"></label>
+                  <label>City <input id="profCity" placeholder="e.g. Dhaka"></label>
+                </div>
+                <label>Current education level
+                  <input id="profLevel" list="levelSuggestions" placeholder="e.g. Bachelor's">
+                  <datalist id="levelSuggestions">
+                    <option value="School"></option>
+                    <option value="College"></option>
+                    <option value="Bachelor's"></option>
+                    <option value="Master's"></option>
+                    <option value="PhD"></option>
+                    <option value="Language course"></option>
+                    <option value="Self-study"></option>
+                  </datalist>
+                </label>
+                <label>School or university <input id="profSchool" placeholder="e.g. Shandong University of Technology"></label>
+                <label>Subjects you study <input id="profSubjects" list="subjectSuggestions" placeholder="e.g. Mathematics, Computer Science"></label>
+                <label>About you <textarea id="profBio" rows="3" placeholder="A few words about you and what you are learning..."></textarea></label>
+                <button class="btn primary" type="submit">Save profile</button>
+                <button type="button" class="btn ghost" id="profileCancelBtn">Cancel</button>
+              </form>
+            </div>
+            <h2>Change password</h2>
+            <form id="changePassForm">
+              <label>Current password <input id="cpCurrent" type="password" required minlength="8" autocomplete="current-password"></label>
+              <label>New password <input id="cpNew" type="password" required minlength="8" autocomplete="new-password"></label>
+              <label>Confirm new password <input id="cpNew2" type="password" required minlength="8" autocomplete="new-password"></label>
+              <p id="cpError" class="error hidden"></p>
+              <p id="cpOk" class="hidden">Password changed.</p>
+              <button class="btn primary" type="submit">Change password</button>
+            </form>
+            <div class="account-actions">
+              <button id="exportBtn" class="btn primary" type="button">Export my data</button>
+              <button id="logoutBtn" class="btn danger" type="button">Sign out</button>
+            </div>
+            <p class="tiny">Another learner can use StudyNest too — they can create their own account on the sign-in page. Your data stays separate under your own account.</p>
+            <p class="tiny">Demo note: this website stores your data only in this browser (localStorage). Passwords are hashed with SHA-256 in the browser, which is a demo only — it is not real security. Real login, email verification and strong-password protection live only in the hosted StudyNest app.</p>
+          </div>
+
+          <div class="card form-card">
+            <h2>About this project — for your CV</h2>
+            <p class="muted">StudyNest is a free website I designed and built for learners. Copy the summary below into your CV.</p>
+            <p id="cvSummary">StudyNest — a free learner hub I designed and built: learners create their own account and store their education programmes, notes and homework, track deadlines on a calendar, set goals, and use a study timer with a progress report.</p>
+            <button id="copyCvBtn" class="btn primary" type="button">Copy CV summary</button>
+            <p id="cvCopied" class="hidden">Copied.</p>
+            <h2>Your StudyNest so far</h2>
+            <div id="cvStats" class="list"></div>
+          </div>
+        </div>
+
+        <div class="card attach-card">
+          <h2>Account attachments</h2>
+          <p class="muted">Keep a picture, PDF, video or link with your account — only if you want to. Only you can see these.</p>
+          <div id="accountAttachList"></div>
+          <div class="attach-actions">
+            <label class="btn outline-pill attach-file-btn">📎 Attach picture, PDF, video or file<input type="file" id="accountAttachFile" multiple hidden></label>
+            <button class="btn attach-link-btn" id="accountAttachAddLinkBtn" type="button">🔗 Add a link</button>
+          </div>
+          <div class="attach-link-form hidden" id="accountAttachLinkForm">
+            <input id="accountAttachUrl" type="text" placeholder="Paste a link https://...">
+            <input id="accountAttachTitle" type="text" placeholder="Link title (optional)">
+            <button class="btn primary" id="accountAttachSaveLink" type="button">Save link</button>
+          </div>
+          <p class="tiny">Only if you want to. Picture, PDF, video, audio or document, up to 10 MB each — for a long video, add its link instead.</p>
+        </div>
+
+        <div id="ownerSection" class="hidden">
+          <div class="card">
+            <h2>All registered learners</h2>
+            <p class="muted">You are the owner of StudyNest, so you can see every learner's saved profile.</p>
+            <div id="ownerList" class="list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OWNER PANEL TAB -->
+    <div id="tab-owner" class="tab-panel hidden">
+      <div class="hub-wrap">
+        <div class="page-head">
+          <div><h1>Owner panel</h1><p class="muted">Only you, the website owner, can see and use this panel. Here you can see the website totals, write the motivational sentence for everyone, and see every registered learner.</p></div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><span id="ownTotalLearners">0</span><label>Learners</label></div>
+          <div class="stat"><span id="ownTotalProgrammes">0</span><label>Programmes</label></div>
+          <div class="stat"><span id="ownTotalNotes">0</span><label>Notes</label></div>
+          <div class="stat"><span id="ownTotalHomework">0</span><label>Homework</label></div>
+        </div>
+
+        <h2>Motivational sentence</h2>
+        <div class="card form-card">
+          <p class="muted" id="ownerMotivationNow"></p>
+          <div class="owner-motivation-row">
+            <input id="ownerMotivationInput" type="text" maxlength="240" placeholder="Write a motivation sentence for everyone...">
+            <button id="ownerMotivationSave" class="btn primary" type="button">Save</button>
+          </div>
+          <button id="ownerMotivationRemove" class="btn ghost" type="button">Remove sentence</button>
+          <p class="tiny">Every registered learner sees this sentence on their home page and can Like or Dislike it. When the sentence changes or is removed, the counts start again from zero.</p>
+        </div>
+
+        <h2>All registered learners <span id="ownerLearnerCount" class="pill grey"></span></h2>
+        <div id="ownerPanelList" class="list"></div>
+
+        <div class="card attach-card">
+          <h2>Owner attachments</h2>
+          <p class="muted">Keep a picture, PDF, video or link with the owner panel — only if you want to. Only you can see these.</p>
+          <div id="ownerAttachList"></div>
+          <div class="attach-actions">
+            <label class="btn outline-pill attach-file-btn">📎 Attach picture, PDF, video or file<input type="file" id="ownerAttachFile" multiple hidden></label>
+            <button class="btn attach-link-btn" id="ownerAttachAddLinkBtn" type="button">🔗 Add a link</button>
+          </div>
+          <div class="attach-link-form hidden" id="ownerAttachLinkForm">
+            <input id="ownerAttachUrl" type="text" placeholder="Paste a link https://...">
+            <input id="ownerAttachTitle" type="text" placeholder="Link title (optional)">
+            <button class="btn primary" id="ownerAttachSaveLink" type="button">Save link</button>
+          </div>
+          <p class="tiny">Only if you want to. Picture, PDF, video, audio or document, up to 10 MB each — for a long video, add its link instead.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>StudyNest built by SHAROWAR SHOSAN</footer>
+
+<!-- SHEET MODAL  -->
+<div id="sheetOverlay" class="sheet-overlay hidden" aria-hidden="true">
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <h2 id="sheetTitle">Add</h2>
+      <button id="sheetClose" class="drawer-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="sheetBody">
+      <!-- PROGRAMME FORM -->
+      <div class="sheet-form hidden" id="form-programmes">
+        <form id="progForm">
+          <label>Choose a programme, or type your own below</label>
+          <div class="presets" id="progPresets">
+            <button type="button" class="preset" data-preset="General">General</button>
+            <button type="button" class="preset" data-preset="Computer Science">Computer Science</button>
+            <button type="button" class="preset" data-preset="Data Science">Data Science</button>
+            <button type="button" class="preset" data-preset="Artificial Intelligence">Artificial Intelligence</button>
+            <button type="button" class="preset" data-preset="Robotics">Robotics</button>
+            <button type="button" class="preset" data-preset="Software Engineering">Software Engineering</button>
+          </div>
+          <label>Programme name * <input id="progName" required placeholder="e.g. Computer Science"></label>
+          <label>Institution <input id="progInstitution" placeholder="e.g. Shandong University of Technology"></label>
+          <label>Category <input id="progCategory" placeholder="e.g. Bachelor's degree, Course"></label>
+          <label>Goal <input id="progGoal" placeholder="e.g. Finish all chapters by June 2027"></label>
+          <label>Description <textarea id="progDescription" rows="3" placeholder="What is this programme about?"></textarea></label>
+          <label>Status
+            <select id="progStatus">
+              <option value="active" selected>Active</option>
+              <option value="paused">Paused</option>
+              <option value="finished">Finished</option>
+            </select>
+          </label>
+          <div class="form-row">
+            <label>Start date <input id="progStart" type="date"></label>
+            <label>End date <input id="progEnd" type="date"></label>
+          </div>
+          <label>Subjects (comma separated, up to 4 shown) <input id="progSubjects" list="subjectSuggestions" placeholder="e.g. Mathematics, Data Science, Physics, Programming"></label>
+          <datalist id="subjectSuggestions"></datalist>
+          <div class="colour-picker" data-colour-picker="prog"></div>
+          <div class="attach-box">
+            <label>Attachments (optional) — pictures, PDF, video or a link</label>
+            <input id="progAttachFile" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple>
+            <div class="attach-link-row">
+              <input id="progAttachUrl" type="text" placeholder="Paste a link https://...">
+              <input id="progAttachTitle" type="text" placeholder="Link title (optional)">
+              <button type="button" class="btn ghost" id="progAttachAddLink">+ Add link</button>
+            </div>
+            <div id="progAttachPreview"></div>
+            <p class="tiny">The first picture you attach shows as the cover picture on the programme card. Files up to 10 MB each.</p>
+          </div>
+          <button class="btn primary" type="submit">Add programme</button>
+          <button type="button" class="btn ghost edit-cancel hidden">Cancel</button>
+        </form>
+      </div>
+
+      <!-- NOTE FORM -->
+      <div class="sheet-form hidden" id="form-notes">
+        <form id="noteForm">
+          <label>Title <input id="noteTitle" required placeholder="e.g. Quadratic equations rule"></label>
+          <label>Programme <select id="noteProg"></select></label>
+          <label>Subject <input id="noteSubject" list="subjectSuggestions" placeholder="e.g. Mathematics"></label>
+          <label>Note <textarea id="noteBody" class="ruled" rows="6" placeholder="Write your note here..."></textarea></label>
+          <div class="colour-picker" data-colour-picker="note"></div>
+          <div class="attach-box">
+            <label>Attachments (optional) — pictures, PDF, video or a link</label>
+            <input id="noteAttachFile" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple>
+            <div class="attach-link-row">
+              <input id="noteAttachUrl" type="text" placeholder="Paste a link https://...">
+              <input id="noteAttachTitle" type="text" placeholder="Link title (optional)">
+              <button type="button" class="btn ghost" id="noteAttachAddLink">+ Add link</button>
+            </div>
+            <div id="noteAttachPreview"></div>
+            <p class="tiny">Pictures are made smaller automatically. Files up to 10 MB each.</p>
+          </div>
+          <button class="btn primary" type="submit">Save note</button>
+          <button type="button" class="btn ghost edit-cancel hidden">Cancel</button>
+        </form>
+      </div>
+
+      <!-- HOMEWORK FORM -->
+      <div class="sheet-form hidden" id="form-homework">
+        <form id="hwForm">
+          <label>Task <input id="hwTask" placeholder="e.g. Chapter 5 exercises"></label>
+          <div class="form-row">
+            <label>Programme <select id="hwProg"></select></label>
+            <label>Subject <input id="hwSubject" list="subjectSuggestions" placeholder="e.g. Mathematics"></label>
+          </div>
+          <label>Details <textarea id="hwDetails" rows="3" placeholder="What exactly do you have to do?"></textarea></label>
+          <label>Homework file</label>
+          <div class="file-drop">
+            <input id="hwFile" type="file">
+            <p class="tiny">Attach your homework file (PDF, photo, document) — up to 10 MB. If you leave the task empty, the file name is used as the task.</p>
+          </div>
+          <div id="hwFileExisting"></div>
+          <label>Due date <input id="hwDue" type="date"></label>
+          <div class="form-row">
+            <label>Priority
+              <select id="hwPriority"><option>Low</option><option selected>Normal</option><option>High</option></select>
+            </label>
+            <label>Status
+              <select id="hwStatus"><option value="todo" selected>To do</option><option value="inprogress">In progress</option><option value="done">Done</option></select>
+            </label>
+          </div>
+          <div class="colour-picker" data-colour-picker="hw"></div>
+          <div class="attach-box">
+            <label>Extra attachments (optional) — pictures, PDF, video or a link</label>
+            <input id="hwAttachFile" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple>
+            <div class="attach-link-row">
+              <input id="hwAttachUrl" type="text" placeholder="Paste a link https://...">
+              <input id="hwAttachTitle" type="text" placeholder="Link title (optional)">
+              <button type="button" class="btn ghost" id="hwAttachAddLink">+ Add link</button>
+            </div>
+            <div id="hwAttachPreview"></div>
+            <p class="tiny">Pictures are made smaller automatically. Files up to 10 MB each.</p>
+          </div>
+          <button class="btn primary" type="submit">Add homework</button>
+          <button type="button" class="btn ghost edit-cancel hidden">Cancel</button>
+        </form>
+      </div>
+
+      <!-- GOAL FORM -->
+      <div class="sheet-form hidden" id="form-goals">
+        <form id="goalForm">
+          <label>Goal * <input id="goalTitle" required placeholder="e.g. Finish 12 chapters"></label>
+          <label>Programme <select id="goalProg"></select></label>
+          <label>Target date <input id="goalTargetDate" type="date"></label>
+          <label>How far along are you? <span id="goalSliderValue">0%</span></label>
+          <input id="goalSlider" type="range" min="0" max="100" step="5" value="0">
+          <p class="tiny" id="goalSliderLabel">Just starting</p>
+          <div class="colour-picker" data-colour-picker="goal"></div>
+          <div class="attach-box">
+            <label>Attachments (optional) — pictures, PDF, video or a link</label>
+            <input id="goalAttachFile" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple>
+            <div class="attach-link-row">
+              <input id="goalAttachUrl" type="text" placeholder="Paste a link https://...">
+              <input id="goalAttachTitle" type="text" placeholder="Link title (optional)">
+              <button type="button" class="btn ghost" id="goalAttachAddLink">+ Add link</button>
+            </div>
+            <div id="goalAttachPreview"></div>
+            <p class="tiny">Pictures are made smaller automatically. Files up to 10 MB each.</p>
+          </div>
+          <button class="btn primary" type="submit">Add goal</button>
+          <button type="button" class="btn ghost edit-cancel hidden">Cancel</button>
+        </form>
+      </div>
+
+      <!-- RESOURCE FORM -->
+      <div class="sheet-form hidden" id="form-resources">
+        <form id="resForm">
+          <label>Title <input id="resTitle" required placeholder="e.g. Algebra textbook chapter 3"></label>
+          <div class="form-row">
+            <label>Programme <select id="resProg"></select></label>
+            <label>Subject <input id="resSubject" list="subjectSuggestions" placeholder="e.g. Mathematics"></label>
+          </div>
+          <label>Link <input id="resLink" type="text" placeholder="https://... (optional)"></label>
+          <label>File</label>
+          <div class="file-drop">
+            <input id="resFile" type="file">
+            <p class="tiny">Attach a file (PDF, picture, document) — up to 10 MB. You can add a link, a file, or both.</p>
+          </div>
+          <div id="resFileExisting"></div>
+          <label>Note about it <textarea id="resNote" rows="3" placeholder="What is this resource for?"></textarea></label>
+          <div class="colour-picker" data-colour-picker="res"></div>
+          <div class="attach-box">
+            <label>Extra attachments (optional) — pictures, PDF, video or a link</label>
+            <input id="resAttachFile" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt" multiple>
+            <div class="attach-link-row">
+              <input id="resAttachUrl" type="text" placeholder="Paste a link https://...">
+              <input id="resAttachTitle" type="text" placeholder="Link title (optional)">
+              <button type="button" class="btn ghost" id="resAttachAddLink">+ Add link</button>
+            </div>
+            <div id="resAttachPreview"></div>
+            <p class="tiny">Pictures are made smaller automatically. Files up to 10 MB each.</p>
+          </div>
+          <button class="btn primary" type="submit">Add resource</button>
+          <button type="button" class="btn ghost edit-cancel hidden">Cancel</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
