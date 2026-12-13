@@ -1787,6 +1787,10 @@ function timerTick() {
       $("timerNote").textContent = "Break over — ready for another " + mins.study + " minutes?";
       setTimerMode("study");
     }
+    timerRunning = true;
+timerPaused = false;
+timerId = setInterval(timerTick, 1000);
+renderTimer();
     refreshReport();
     return;
   }
