@@ -134,11 +134,11 @@ try {
             </div>
           </div>
           <p id="authError" class="error hidden"></p>
+          <p id="authOk" class="ok hidden"></p>
           <button type="submit" id="authSubmit" class="btn primary big">Sign in</button>
         </form>
-        <p class="switch"><span id="switchText">New to StudyNest?</span> <a href="#" id="switchLink">Create account</a></p>
-        <p class="tiny">Demo note: accounts are stored in this browser only (localStorage). No data leaves your computer.</p>
-      </div>
+        <p class="switch"><span id="switchText">New to StudyNest?</span> <a href="#" id="switchLink">Create account</a> · <a href="#" id="forgotLink">Forgot password?</a></p>
+        <p class="tiny">Your account is saved securely online with Firebase, so it follows you to any device. When you create an account we send a verification email — please check your inbox.</p>
     </div>
   </section>
 
@@ -146,7 +146,20 @@ try {
   <section id="appScreen" class="hidden">
     <!-- The ONLY banner in the app: Home only. -->
     <div class="hero-banner" id="heroBanner"></div>
+        <!-- Email not verified yet? A friendly reminder (the app still works). -->
+<div id="verifyBanner" class="verify-banner hidden">
+  <p><strong>Please verify your email</strong> — we sent a verification link to <span id="verifyEmail"></span>. Check your inbox (and spam folder).</p>
+  <div class="verify-actions">
+    <button id="verifyResendBtn" class="btn primary" type="button">Resend email</button>
+    <button id="verifyCheckBtn" class="btn ghost" type="button">I've verified it</button>
+  </div>
+  <p id="verifyNote" class="tiny hidden"></p>
+</div>
 
+<!-- Shown when the online database cannot be reached. -->
+<div id="syncBanner" class="sync-banner hidden">
+  <p><strong>You are offline, or the online database is not ready yet.</strong> Your changes are saved on this device and will sync later.</p>
+</div>
     <!-- HOME TAB -->
     <div id="tab-home" class="tab-panel">
       <div class="hub-wrap home-full">
@@ -589,7 +602,7 @@ try {
               <button id="logoutBtn" class="btn danger" type="button">Sign out</button>
             </div>
             <p class="tiny">Another learner can use StudyNest too — they can create their own account on the sign-in page. Your data stays separate under your own account.</p>
-            <p class="tiny">Demo note: this website stores your data only in this browser (localStorage). Passwords are hashed with SHA-256 in the browser, which is a demo only — it is not real security. Real login, email verification and strong-password protection live only in the hosted StudyNest app.</p>
+            <p class="tiny">Your data is stored in your own Firebase account, so it follows you to any device. Only you can see it — the owner can see your saved profile. Attachments (pictures, PDF, video, files) are still stored in this browser only.</p>
           </div>
 
           <div class="card form-card">
@@ -859,7 +872,10 @@ try {
     </div>
   </div>
 </div>
-
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
+
+
+
+

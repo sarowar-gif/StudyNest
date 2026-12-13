@@ -1,36 +1,78 @@
-// StudyNest — app logic. All data is stored in this browser (localStorage).
-// Files: index.html (page), styles.css (look), app.js (this file — behaviour).
-// Demo only: passwords are hashed with SHA-256 in the browser. That is NOT
-// real security. Real login, email verification and strong-password rules
-// live only in the hosted StudyNest app. Accounts live per browser/origin
-// in this file version — they do not carry over to the hosted version.
-//
-// Owner rule (local kit only): the account with the owner's email
-// (ananda127499@gmail.com) is the owner of StudyNest. If that account
-// does not exist in this browser yet, the first account created is the
-// owner (fallback), exactly like the hosted app. Only the owner sees the
-// "Owner panel" in the menu and on it can see the website totals, every
-// registered learner, remove a learner, and write, change or remove the
-// motivation sentence on the Home page. Every learner sees the sentence
-// and can Like or Dislike it.
+// StudyNest — app logic.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
+  signInWithEmailAndPassword, signOut as fbSignOut, sendEmailVerification,
+  sendPasswordResetEmail, reauthenticateWithCredential, EmailAuthProvider,
+  updatePassword, updateProfile, connectAuthEmulator,
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+import {
+  getFirestore, doc, setDoc, getDoc, getDocs, collection,
+  writeBatch, deleteField, connectFirestoreEmulator,
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDbxX69RYq_HzI0CeUZ0w2e_b5WfbON0YA",
+  authDomain: "studynest-bd.firebaseapp.com",
+  projectId: "studynest-bd",
+  storageBucket: "studynest-bd.firebasestorage.app",
+  messagingSenderId: "28289067292",
+  appId: "1:28289067292:web:bd69c8fc34b444f21532d9",
+  measurementId: "G-SJS6WK1J27",
+};
+const fbApp = initializeApp(firebaseConfig);
+const auth = getAuth(fbApp);
+const db = getFirestore(fbApp);
+
 const OWNER_EMAIL = "ananda127499@gmail.com";
 function isOwnerUser(email) {
-  const users = getUsers();
-  if (users[OWNER_EMAIL]) return email === OWNER_EMAIL;
-  return !!users[email]?.isOwner; // fallback: first account created is the owner
+  return email === OWNER_EMAIL;
 }
-
 const $ = (id) => document.getElementById(id);
 const store = {
   read(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
   write(key, value) { localStorage.setItem(key, JSON.stringify(value)); },
 };
-const hash = async (text) => {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-};
 
-// Hosted colour palette: blue, teal, green, amber, rust, pink, plum, slate.
+let fbUser = null; // the Firebase Auth user object
+
+// Friendly words for Firebase sign-in problems.
+function friendlyAuthError(e) {
+  const code = e?.code || "";
+  if (code === "auth/email-already-in-use") return "An account with this email already exists. Sign in instead.";
+  if (code === "auth/invalid-email") return "That email address does not look right. Please check it.";
+  if (code === "auth/weak-password") return "Password must be at least 8 characters.";
+  if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") return "Wrong email or password. Try again.";
+  if (code === "auth/too-many-requests") return "Too many tries. Please wait a little while and try again.";
+  if (code === "auth/network-request-failed") return "No internet connection. Please check your connection and try again.";
+  return e?.message || "Something went wrong. Please try again.";
+}
+// Email verification banner: shown until the email is verified.
+function refreshVerifyBanner() {
+  const show = !!fbUser && !fbUser.emailVerified;
+  $("verifyBanner").classList.toggle("hidden", !show);
+  if (show) $("verifyEmail").textContent = fbUser.email;
+}
+$("verifyResendBtn").onclick = async () => {
+  try {
+    await sendEmailVerification(fbUser);
+    $("verifyNote").textContent = "Sent again — check your inbox (and spam folder).";
+  } catch (err) {
+    $("verifyNote").textContent = friendlyAuthError(err);
+  }
+  $("verifyNote").classList.remove("hidden");
+};
+$("verifyCheckBtn").onclick = async () => {
+  try {
+    await fbUser.reload();
+    if (currentUser) currentUser.emailVerified = fbUser.emailVerified;
+    refreshVerifyBanner();
+  } catch (err) {
+    $("verifyNote").textContent = friendlyAuthError(err);
+    $("verifyNote").classList.remove("hidden");
+  }
+};
+// Hosted colour palette:
 const ITEM_COLOURS = [
   { name: "No colour", hex: "" },
   { name: "Blue", hex: "#3b5bdb" },
@@ -44,7 +86,7 @@ const ITEM_COLOURS = [
 ];
 const PROG_COLOURS = ["#3b5bdb", "#14b8a6", "#22c55e", "#f59e0b", "#c2410c", "#ec4899", "#9333a6", "#64748b"];
 const PROG_PRESETS = ["General", "Computer Science", "Data Science", "Artificial Intelligence", "Robotics", "Software Engineering"];
-// Old kit colours mapped onto the hosted palette (Purple→Plum, Orange→Rust, Red→Slate).
+// Old kit colours mapped onto the hosted palette.
 const OLD_COLOUR_MAP = { "#a855f7": "#9333a6", "#f97316": "#c2410c", "#ef4444": "#64748b" };
 function normaliseColour(c) { return OLD_COLOUR_MAP[c] || c || ""; }
 function colourName(hex) { return (ITEM_COLOURS.find((c) => c.hex === hex) || {}).name || ""; }
@@ -56,26 +98,18 @@ const initials = (name) => (name || "?").trim().split(/\s+/).map((w) => w[0]).sl
 const fmtDateLong = (ds) => { try { return new Date(ds + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch { return ds || ""; } };
 
 let mode = "signin"; // "create" or "signin" — Sign in opens by default on every load
-let currentUser = store.read("studynest:session", null);
-if (currentUser) {
-  // The users store is authoritative: refresh the session copy from it, so a
-  // saved profile always shows even if the session copy is older.
-  const fresh = getUsers()[currentUser.email];
-  if (fresh) currentUser = fresh;
-}
+let offlineMode = false; // true when Firestore could not be reached (local copy used)
+let currentUser = null; // set by Firebase Authentication (see enterApp)
+let pendingAuthMessage = ""; // a message to show on the sign-in screen
 let hubTab = "home";
 
-// ---- Colour mode: Light / Dark / System (saved per account) ----
-// Saved per account under "learner-hub-theme-mode". System follows the
-// device setting and updates live if the device setting changes.
+
 const themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
-function themeKey(email) { return `studynest:${email}:learner-hub-theme-mode`; }
+function themeKey(uid) { return `studynest:fb:${uid}:theme-mode`; }
 function savedThemeChoice() {
   if (currentUser) {
-    const perAccount = store.read(themeKey(currentUser.email), null);
+    const perAccount = store.read(themeKey(currentUser.uid), null);
     if (perAccount) return perAccount;
-    const legacy = store.read(`studynest:${currentUser.email}:theme`, null);
-    if (legacy) return legacy;
   }
   return store.read("studynest:theme", "system");
 }
@@ -91,12 +125,15 @@ function applyTheme(choice) {
   if (icon) icon.innerHTML = MODE_ICONS[choice] || MODE_ICONS.system;
   document.querySelectorAll("#modeMenu .mode-option").forEach((b) =>
     b.classList.toggle("active", b.dataset.modeChoice === choice));
-  // Keep the Mode section in the hamburger menu in sync (check mark on the active mode).
+  // Keep the Mode section in the hamburger menu in sync
   document.querySelectorAll("[data-theme-choice]").forEach((b) =>
     b.classList.toggle("active", b.dataset.themeChoice === choice));
 }
 function setTheme(choice) {
-  if (currentUser) store.write(themeKey(currentUser.email), choice);
+  if (currentUser) {
+    store.write(themeKey(currentUser.uid), choice);
+    scheduleSettingsSync(); // so the mode follows the account to any device
+  }
   store.write("studynest:theme", choice); // so the sign-in page keeps the last choice too
   applyTheme(choice);
 }
@@ -147,8 +184,7 @@ document.querySelectorAll(".eye").forEach((btn) => {
   };
 });
 
-function getUsers() { return store.read("studynest:users", {}); }
-function saveUsers(users) { store.write("studynest:users", users); }
+
 
 $("authForm").onsubmit = async (e) => {
   e.preventDefault();
@@ -156,34 +192,93 @@ $("authForm").onsubmit = async (e) => {
   const email = $("authEmail").value.trim().toLowerCase();
   const pass = $("authPass").value;
   const pass2 = $("authPass2").value;
-  const users = getUsers();
-  const fail = (msg) => { const el = $("authError"); el.textContent = msg; el.classList.remove("hidden"); };
+  const fail = (msg) => { const el = $("authError"); el.textContent = msg; el.classList.remove("hidden"); $("authOk").classList.add("hidden"); };
+  const ok = (msg) => { const el = $("authOk"); el.textContent = msg; el.classList.remove("hidden"); $("authError").classList.add("hidden"); };
+  $("authError").classList.add("hidden");
+  $("authOk").classList.add("hidden");
   if (pass.length < 8) return fail("Password must be at least 8 characters.");
-  if (mode === "create") {
-    if (!name) return fail("Please enter your name.");
-    if (pass !== pass2) return fail("Passwords do not match. Please type the same password twice.");
-    if (users[email]) return fail("An account with this email already exists. Sign in instead.");
-    // The first account created in this browser is the owner (fallback — see OWNER_EMAIL above).
-    const isOwner = Object.keys(users).length === 0;
-    users[email] = { name, email, passHash: await hash(pass), isOwner, created: new Date().toISOString(), profile: null };
-    saveUsers(users);
-    login(users[email]);
-  } else {
-    const user = users[email];
-    if (!user || user.passHash !== (await hash(pass))) return fail("Wrong email or password. Try again.");
-    login(user);
+  $("authSubmit").disabled = true;
+  try {
+    if (mode === "create") {
+      if (!name) return fail("Please enter your name.");
+      if (pass !== pass2) return fail("Passwords do not match. Please type the same password twice.");
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await updateProfile(cred.user, { displayName: name });
+      await sendEmailVerification(cred.user);
+      ok("Account created. We sent a verification email to " + email + " — please check your inbox.");
+      enterApp(cred.user, name);
+    } else {
+      const cred = await signInWithEmailAndPassword(auth, email, pass);
+      enterApp(cred.user, "");
+    }
+  } catch (err) {
+    fail(friendlyAuthError(err));
+  } finally {
+    $("authSubmit").disabled = false;
   }
 };
 
-function login(user) {
-  currentUser = user;
-  store.write("studynest:session", user);
-  applyTheme(savedThemeChoice()); // each account keeps its own colour mode
-  showApp();
-}
-$("logoutBtn").onclick = () => { currentUser = null; localStorage.removeItem("studynest:session"); applyTheme(savedThemeChoice()); showAuth(); };
+// "Forgot password?" — Firebase sends a reset link to the email typed above.
+$("forgotLink").onclick = async (e) => {
+  e.preventDefault();
+  const email = $("authEmail").value.trim().toLowerCase();
+  const fail = (msg) => { const el = $("authError"); el.textContent = msg; el.classList.remove("hidden"); $("authOk").classList.add("hidden"); };
+  const ok = (msg) => { const el = $("authOk"); el.textContent = msg; el.classList.remove("hidden"); $("authError").classList.add("hidden"); };
+  if (!email) return fail("Type your email above first, then tap Forgot password.");
+  try {
+    await sendPasswordResetEmail(auth, email);
+    ok("Password reset email sent to " + email + ". Check your inbox.");
+  } catch (err) {
+    fail(friendlyAuthError(err));
+  }
+};
 
-// Change password (Account tab): current password must match, new one at least 8 characters.
+// Open the app for a signed-in user: load their data, then show the hub.
+let loadPromise = null;
+let loadUid = null;
+function enterApp(user, fallbackName) {
+  if (loadPromise && loadUid === user.uid) return loadPromise;
+  loadUid = user.uid;
+  fbUser = user;
+  loadPromise = (async () => {
+    offlineMode = false;
+    try {
+      const res = await loadUserData(user, fallbackName);
+      if (res.removed) {
+        pendingAuthMessage = "This account was removed by the owner of StudyNest.";
+        try { await fbSignOut(auth); } catch (e) { /* already signed out */ }
+        return;
+      }
+      applyTheme(savedThemeChoice());
+      showApp();
+    } catch (e) {
+      console.warn("StudyNest: could not load from Firestore, using this device's saved copy.", e);
+      currentUser = {
+        uid: user.uid, email: user.email,
+        name: user.displayName || fallbackName || "",
+        created: "", profile: null, emailVerified: user.emailVerified,
+      };
+      for (const kind of SYNCED_KINDS) cache[kind] = readMirror(kind, []);
+      cache.pageattachments = readMirror("pageattachments", []);
+      cache.studylog = readMirror("studylog", {});
+      cache.timersettings = readMirror("timersettings", { study: 60, break: 5 });
+      applyTheme(savedThemeChoice());
+      showApp();
+      showSyncBanner();
+    }
+  })();
+  return loadPromise;
+}
+
+$("logoutBtn").onclick = async () => {
+  try { await fbSignOut(auth); } catch (e) { console.warn("sign out failed", e); }
+  fbUser = null;
+  currentUser = null;
+  applyTheme(savedThemeChoice());
+  showAuth();
+};
+
+// Change password (Account tab): Firebase checks the current password first.
 $("changePassForm").onsubmit = async (e) => {
   e.preventDefault();
   const fail = (msg) => { const el = $("cpError"); el.textContent = msg; el.classList.remove("hidden"); $("cpOk").classList.add("hidden"); };
@@ -192,31 +287,264 @@ $("changePassForm").onsubmit = async (e) => {
   const next2 = $("cpNew2").value;
   if (next.length < 8) return fail("New password must be at least 8 characters.");
   if (next !== next2) return fail("New passwords do not match. Please type the same password twice.");
-  const users = getUsers();
-  const user = users[currentUser.email];
-  if (!user || user.passHash !== (await hash(current))) return fail("Current password is wrong. Try again.");
-  user.passHash = await hash(next);
-  saveUsers(users);
-  currentUser = user;
-  store.write("studynest:session", user);
+  try {
+    const cred = EmailAuthProvider.credential(currentUser.email, current);
+    await reauthenticateWithCredential(fbUser, cred);
+    await updatePassword(fbUser, next);
+  } catch (err) {
+    return fail(friendlyAuthError(err));
+  }
   e.target.reset();
   $("cpError").classList.add("hidden");
   $("cpOk").classList.remove("hidden");
 };
 
-// ---- Data: programmes, notes, homework, goals, resources, study time (per user, in localStorage) ----
-const key = (kind) => `studynest:${currentUser.email}:${kind}`;
-const getAll = (kind) => store.read(key(kind), []);
-const saveAll = (kind, items) => store.write(key(kind), items);
+// ---- Data: programmes, notes, homework, goals, resources, study time ----
+// Every learner's data lives in Cloud Firestore under users/{uid}/.
+// The page reads and writes a fast in-memory copy (cache) and saves every
+// change to Firestore a moment later, so the app stays instant.
+// A backup copy is also kept in this browser (localStorage): if Firestore
+// cannot be reached, the app keeps working from the backup and syncs later.
+// Attachments never go to Firestore (documents are too small for files).
+const SYNCED_KINDS = ["programmes", "notes", "homework", "goals", "resources", "dates", "timersessions"];
+const LOCAL_ONLY_KINDS = ["pageattachments"]; // attachment-only: this browser only
+const SINGLETON_KINDS = ["studylog", "timersettings"];
+let cache = {}; // kind -> items (array) or object (singletons)
+let lastSynced = {}; // kind -> Map(id -> stripped JSON) for cheap change checks
+let kindSyncTimers = {};
+let learners = []; // owner only: every registered learner's profile + counts
+
+// 1 note / 2 notes (and the same for other counted words).
+const plural = (n, one, many) => (n === 1 ? one : many);
+
+// Firestore documents are at most 1 MB, so files never go there.
+function stripForCloud(item) {
+  if (!item || typeof item !== "object") return item;
+  const out = {};
+  for (const [k, v] of Object.entries(item)) {
+    if (k === "attachments" || k === "file" || v === undefined) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+// Backup copy in this browser (localStorage), per account.
+function mirrorKey(kind) { return `studynest:fb:${fbUser ? fbUser.uid : "anon"}:${kind}`; }
+function writeMirror(kind, value) {
+  try { store.write(mirrorKey(kind), value); return true; }
+  catch (e) {
+    try { store.write(mirrorKey(kind), Array.isArray(value) ? value.map(stripForCloud) : value); return true; }
+    catch (e2) { return false; }
+  }
+}
+function readMirror(kind, fallback) { return store.read(mirrorKey(kind), fallback); }
+
+// Kinds whose online save failed: try again after the next sign-in.
+function pendingKey() { return `studynest:fb:${fbUser ? fbUser.uid : "anon"}:syncpending`; }
+function markSyncPending(kind) {
+  try { const list = new Set(store.read(pendingKey(), [])); list.add(kind); store.write(pendingKey(), [...list]); } catch { /* ignore */ }
+}
+function clearSyncPending(kind) {
+  try { store.write(pendingKey(), store.read(pendingKey(), []).filter((k) => k !== kind)); } catch { /* ignore */ }
+}
+function readPendingKinds() { try { return store.read(pendingKey(), []); } catch { return []; } }
+
+// "You are offline" bar at the top of the app.
+function showSyncBanner() { offlineMode = true; $("syncBanner").classList.remove("hidden"); }
+function hideSyncBanner() { offlineMode = false; $("syncBanner").classList.add("hidden"); }
+
+// Read the in-memory copy (fast, synchronous — the whole app uses this).
+const getAll = (kind) => cache[kind] ?? [];
+// Save: update the in-memory copy + backup, then save online a moment later.
+const saveAll = (kind, items) => {
+  if (!currentUser) return;
+  cache[kind] = items;
+  writeMirror(kind, items);
+  if (SYNCED_KINDS.includes(kind)) scheduleKindSync(kind);
+  if (kind === "programmes" || kind === "notes" || kind === "homework") scheduleCountsSync();
+};
+function scheduleKindSync(kind) {
+  clearTimeout(kindSyncTimers[kind]);
+  kindSyncTimers[kind] = setTimeout(() => syncKind(kind), 400);
+}
+async function syncKind(kind) {
+  if (!fbUser || !currentUser) return;
+  const items = cache[kind] || [];
+  const prev = lastSynced[kind] || new Map();
+  const next = new Map();
+  const colRef = collection(db, "users", fbUser.uid, kind);
+  const batch = writeBatch(db);
+  let ops = 0;
+  for (const item of items) {
+    const stripped = stripForCloud(item);
+    const json = JSON.stringify(stripped);
+    next.set(item.id, json);
+    if (prev.get(item.id) !== json) { batch.set(doc(colRef, item.id), stripped); ops++; }
+  }
+  for (const id of prev.keys()) {
+    if (!next.has(id)) { batch.delete(doc(colRef, id)); ops++; }
+  }
+  if (ops === 0) { lastSynced[kind] = next; return; }
+  try {
+    await batch.commit();
+    lastSynced[kind] = next;
+    clearSyncPending(kind);
+  } catch (e) {
+    console.warn("StudyNest: could not save " + kind + " online yet", e);
+    markSyncPending(kind);
+    showSyncBanner();
+  }
+}
+
+// Singletons: study log, timer settings, theme.
+let singletonTimers = {};
+function scheduleSingletonSync(kind) {
+  clearTimeout(singletonTimers[kind]);
+  singletonTimers[kind] = setTimeout(() => syncSingleton(kind), 400);
+}
+async function syncSingleton(kind) {
+  if (!fbUser || !currentUser) return;
+  try {
+    if (kind === "studylog") await setDoc(doc(db, "users", fbUser.uid, "meta", "studylog"), { days: cache.studylog || {} });
+    if (kind === "timersettings") await setDoc(doc(db, "users", fbUser.uid, "meta", "timersettings"), cache.timersettings || { study: 60, break: 5 });
+    clearSyncPending(kind);
+  } catch (e) {
+    console.warn("StudyNest: could not save " + kind + " online yet", e);
+    markSyncPending(kind);
+    showSyncBanner();
+  }
+}
+let settingsTimer = null;
+function scheduleSettingsSync() {
+  if (!fbUser || !currentUser) return;
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(async () => {
+    try {
+      await setDoc(doc(db, "users", fbUser.uid, "meta", "settings"), { theme: savedThemeChoice() }, { merge: true });
+    } catch (e) { console.warn("StudyNest: could not save theme online yet", e); }
+  }, 500);
+}
+
+// Totals shown on the Owner panel (kept on the learner's own profile doc).
+function computeOwnCounts() {
+  const hw = getAll("homework");
+  return { programmes: getAll("programmes").length, notes: getAll("notes").length, homework: hw.length, homeworkDone: hw.filter((h) => h.done).length };
+}
+let countsTimer = null;
+function scheduleCountsSync() {
+  if (!fbUser || !currentUser) return;
+  clearTimeout(countsTimer);
+  countsTimer = setTimeout(async () => {
+    try {
+      await setDoc(doc(db, "users", fbUser.uid), { counts: computeOwnCounts() }, { merge: true });
+    } catch (e) { console.warn("StudyNest: could not save totals online yet", e); }
+  }, 600);
+}
+
+// How many programmes / notes / homework one learner has.
+function userDataCounts(email) {
+  if (currentUser && email === currentUser.email) return computeOwnCounts();
+  const learner = learners.find((u) => u.email === email);
+  return learner?.counts || { programmes: 0, notes: 0, homework: 0, homeworkDone: 0 };
+}
+
 const progMap = () => Object.fromEntries(getAll("programmes").map((p) => [p.id, p]));
 const firstName = () => (currentUser.name || "").split(" ")[0] || currentUser.name;
 const isOwner = () => !!currentUser && isOwnerUser(currentUser.email);
 
-// How many programmes / notes / homework one learner has (their own data keys).
-function userDataCounts(email) {
-  const read = (kind) => store.read(`studynest:${email}:${kind}`, []);
-  const hw = read("homework");
-  return { programmes: read("programmes").length, notes: read("notes").length, homework: hw.length, homeworkDone: hw.filter((h) => h.done).length };
+// Merge this browser's saved attachments back into items loaded online.
+function mergeLocalAttachments(kind, items) {
+  const mirror = readMirror(kind, []);
+  if (!Array.isArray(mirror) || !mirror.length) return items;
+  const byId = new Map(mirror.map((m) => [m.id, m]));
+  return items.map((it) => {
+    const m = byId.get(it.id);
+    if (!m) return it;
+    const out = { ...it };
+    if (m.attachments) out.attachments = m.attachments;
+    if (m.file) out.file = m.file;
+    return out;
+  });
+}
+
+// Load the signed-in learner's data from Firestore.
+// Returns { removed: true } if the owner removed this account.
+async function loadUserData(user, fallbackName) {
+  const uid = user.uid;
+  const userRef = doc(db, "users", uid);
+  let snap = await getDoc(userRef);
+  if (!snap.exists()) {
+    await setDoc(userRef, {
+      name: fallbackName || user.displayName || "",
+      email: user.email,
+      created: new Date().toISOString(),
+      profile: null,
+      counts: { programmes: 0, notes: 0, homework: 0, homeworkDone: 0 },
+    });
+    snap = await getDoc(userRef);
+  }
+  const data = snap.data() || {};
+  if (data.removed === true) return { removed: true };
+  currentUser = {
+    uid, email: user.email,
+    name: data.name || user.displayName || fallbackName || "",
+    created: data.created || "",
+    profile: data.profile || null,
+    emailVerified: user.emailVerified,
+  };
+  const pending = readPendingKinds();
+  const stashed = {};
+  for (const kind of pending) stashed[kind] = readMirror(kind, null);
+  for (const kind of SYNCED_KINDS) {
+    const qs = await getDocs(collection(db, "users", uid, kind));
+    const items = qs.docs.map((d) => ({ ...d.data(), id: d.id }));
+    cache[kind] = mergeLocalAttachments(kind, items);
+    lastSynced[kind] = new Map(items.map((it) => [it.id, JSON.stringify(stripForCloud(it))]));
+    writeMirror(kind, cache[kind]);
+  }
+  cache.pageattachments = readMirror("pageattachments", []);
+  const slog = await getDoc(doc(db, "users", uid, "meta", "studylog"));
+  cache.studylog = slog.exists() ? (slog.data().days || {}) : {};
+  const ts = await getDoc(doc(db, "users", uid, "meta", "timersettings"));
+  cache.timersettings = ts.exists()
+    ? { study: ts.data().study ?? 60, break: ts.data().break ?? 5 }
+    : { study: 60, break: 5 };
+  writeMirror("studylog", cache.studylog);
+  writeMirror("timersettings", cache.timersettings);
+  const st = await getDoc(doc(db, "users", uid, "meta", "settings"));
+  if (st.exists() && st.data().theme) {
+    store.write(themeKey(uid), st.data().theme);
+    store.write("studynest:theme", st.data().theme);
+  }
+  await loadMotivation();
+  if (isOwner()) await loadLearners();
+  for (const kind of pending) {
+    if (stashed[kind] === null || stashed[kind] === undefined) continue;
+    if (SYNCED_KINDS.includes(kind)) {
+      cache[kind] = stashed[kind];
+      writeMirror(kind, cache[kind]);
+      await syncKind(kind);
+    } else if (kind === "studylog" || kind === "timersettings") {
+      cache[kind] = stashed[kind];
+      writeMirror(kind, cache[kind]);
+      await syncSingleton(kind);
+    }
+  }
+  if (readPendingKinds().length === 0) hideSyncBanner();
+  return { removed: false };
+}
+
+async function loadLearners() {
+  try {
+    const qs = await getDocs(collection(db, "users"));
+    learners = qs.docs
+      .map((d) => ({ uid: d.id, ...d.data() }))
+      .filter((u) => u.removed !== true)
+      .map((u) => ({ ...u, counts: u.counts || { programmes: 0, notes: 0, homework: 0, homeworkDone: 0 } }));
+  } catch (e) {
+    console.warn("StudyNest: could not load the learner list", e);
+    learners = [];
+  }
 }
 
 // All subjects the user has typed anywhere — used only as suggestions.
@@ -232,10 +560,7 @@ function refreshSubjectSuggestions() {
   $("subjectSuggestions").innerHTML = allSubjects().map((s) => `<option value="${esc(s)}">`).join("");
 }
 
-// Turn a programme dropdown value into a real programme id.
-// Own programmes pass their id through; a preset (value "preset:Name") is
-// created as a real programme on first use, so the dropdowns are never empty.
-// An empty value means "General" — notes/homework kept as general items.
+// An empty value means General,
 function resolveProgId(value) {
   const progs = getAll("programmes");
   if (!value) return "";
@@ -260,110 +585,7 @@ function progNameOf(id) {
   return progMap()[id]?.name || "General";
 }
 
-// ---- One-time data migration: old kit shapes → hosted shapes ----
-function migrateUserData() {
-  if (!currentUser) return;
-  let changed = false;
-  // Programmes: type→category, cover→first attachment, hosted colours, status, attachments array.
-  const progs = getAll("programmes").map((p) => {
-    const q = { ...p };
-    if (q.category === undefined) { q.category = q.type || ""; changed = true; }
-    delete q.type;
-    if (!q.attachments) q.attachments = [];
-    if (q.cover) { q.attachments.unshift({ id: uid(), kind: "image", name: q.cover.name || "Cover picture", size: q.cover.size || 0, dataUrl: q.cover.dataUrl }); delete q.cover; changed = true; }
-    if (q.status === undefined) { q.status = "active"; changed = true; }
-    const nc = normaliseColour(q.colour);
-    if (nc !== q.colour) { q.colour = nc; changed = true; }
-    return q;
-  });
-  if (changed) saveAll("programmes", progs);
-  // Notes: hosted colours, updatedAt, attachments array.
-  changed = false;
-  const notes = getAll("notes").map((n) => {
-    const q = { ...n };
-    const nc = normaliseColour(q.colour);
-    if (nc !== q.colour) { q.colour = nc; changed = true; }
-    if (!q.updatedAt) { q.updatedAt = q.created || new Date().toISOString(); changed = true; }
-    if (!q.attachments) { q.attachments = []; changed = true; }
-    return q;
-  });
-  if (changed) saveAll("notes", notes);
-  // Homework: status + details, Normal priority, hosted colours.
-  changed = false;
-  const hw = getAll("homework").map((h) => {
-    const q = { ...h };
-    if (q.status === undefined) { q.status = q.done ? "done" : "todo"; changed = true; }
-    if (q.status === "done") q.done = true;
-    if (q.priority === "Medium") { q.priority = "Normal"; changed = true; }
-    if (q.details === undefined) { q.details = ""; changed = true; }
-    if (q.subject === undefined) { q.subject = ""; changed = true; }
-    const nc = normaliseColour(q.colour);
-    if (nc !== q.colour) { q.colour = nc; changed = true; }
-    if (!q.attachments) { q.attachments = []; changed = true; }
-    return q;
-  });
-  if (changed) saveAll("homework", hw);
-  // Goals: percent model (from old target/current), targetDate, attachments.
-  changed = false;
-  const goals = getAll("goals").map((g) => {
-    const q = { ...g };
-    if (q.percent === undefined) {
-      q.percent = g.target > 0 ? Math.min(100, Math.round(((g.current || 0) / g.target) * 100)) : 0;
-      delete q.target; delete q.unit; delete q.current;
-      changed = true;
-    }
-    if (q.targetDate === undefined) { q.targetDate = ""; changed = true; }
-    const nc = normaliseColour(q.colour);
-    if (nc !== q.colour) { q.colour = nc; changed = true; }
-    if (!q.attachments) { q.attachments = []; changed = true; }
-    return q;
-  });
-  if (changed) saveAll("goals", goals);
-  // Resources: programme, link, file, note.
-  changed = false;
-  const res = getAll("resources").map((r) => {
-    const q = { ...r };
-    if (q.progId === undefined) { q.progId = ""; changed = true; }
-    if (q.link === undefined) { q.link = ""; changed = true; }
-    if (q.file === undefined) { q.file = null; changed = true; }
-    if (q.note === undefined) { q.note = ""; changed = true; }
-    const nc = normaliseColour(q.colour);
-    if (nc !== q.colour) { q.colour = nc; changed = true; }
-    if (!q.attachments) { q.attachments = []; changed = true; }
-    return q;
-  });
-  if (changed) saveAll("resources", res);
-  // Special dates: hosted colours, attachments array.
-  changed = false;
-  const dates = getAll("dates").map((s) => {
-    const q = { ...s };
-    const nc = normaliseColour(q.colour);
-    if (nc !== q.colour) { q.colour = nc; changed = true; }
-    if (!q.attachments) { q.attachments = []; changed = true; }
-    return q;
-  });
-  if (changed) saveAll("dates", dates);
-  // Old timer attachments (kind "timerattachments") move into page attachments.
-  const oldTimer = store.read(key("timerattachments"), []);
-  const timerItem = oldTimer.find((x) => x.id === "timer");
-  if (timerItem && timerItem.attachments && timerItem.attachments.length) {
-    const pages = getAll("pageattachments");
-    let page = pages.find((x) => x.id === "timer");
-    if (!page) { page = { id: "timer", attachments: [] }; pages.push(page); }
-    page.attachments = [...(page.attachments || []), ...timerItem.attachments];
-    saveAll("pageattachments", pages);
-    localStorage.removeItem(key("timerattachments"));
-  }
-}
-
-// ---- Attachments: pictures, PDF, video, audio, documents and links ----
-// Learners can attach files to programmes, notes, homework, special dates,
-// goals, resources and the page sections — only if they want to.
-// An attachment is { id, kind: "image"|"file"|"link", name, mime, size, dataUrl?, url? }.
-// Pictures are downscaled in the browser (max 1200 px wide, JPEG 0.8) so they
-// fit in localStorage. Other files are saved only under 10 MB each. Links
-// are just text. If the browser storage is full, the item is still saved —
-// without its attachments — and the learner is told why.
+// ---- Attachments:
 const ATTACH_MAX = 10 * 1024 * 1024;
 function downscaleImage(file) {
   return new Promise((resolve, reject) => {
@@ -377,7 +599,7 @@ function downscaleImage(file) {
         canvas.width = Math.max(1, Math.round(img.width * scale));
         canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#ffffff"; // white behind transparent PNGs (JPEG has no transparency)
+        ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL("image/jpeg", 0.8));
@@ -446,10 +668,7 @@ function kindLabel(a) {
   if (a.mime && a.mime.startsWith("audio/")) return "Audio";
   return "Document";
 }
-// One saved attachment: picture as a thumbnail (click opens it full-size),
-// video/audio with native players, YouTube/Vimeo embedded, PDF behind a
-// "View PDF" / "Hide PDF" in-page viewer, other files with kind + size +
-// Download, links with "Open link". Every attachment has a Delete button.
+// One saved attachment:
 function attachItemHTML(a, kind, itemId) {
   const del = `<button type="button" data-del-attach="${kind}|${itemId}|${a.id}">Delete</button>`;
   if (a.kind === "image") {
@@ -478,7 +697,7 @@ function attachListHTML(atts, kind, itemId) {
   if (!atts || !atts.length) return "";
   return `<div class="attach-list">${atts.map((a) => attachItemHTML(a, kind, itemId)).join("")}</div>`;
 }
-// Attachments chosen in a form but not saved yet (cleared when the form is submitted).
+// Attachments chosen in a form but not saved yet.
 const pendingAttach = { note: [], hw: [], date: [], goal: [], res: [], prog: [] };
 const ATTACH_PREVIEWS = { note: "noteAttachPreview", hw: "hwAttachPreview", date: "dateAttachPreview", goal: "goalAttachPreview", res: "resAttachPreview", prog: "progAttachPreview" };
 function renderAttachPreview(key) {
@@ -513,8 +732,7 @@ function setupAttachPicker(key) {
   });
 }
 ["note", "hw", "date", "goal", "res", "prog"].forEach(setupAttachPicker);
-// Save an item that may carry attachments. If the browser storage is full,
-// save the item again without its attachments and tell the learner why.
+
 function saveItemWithAttachments(kind, items, item) {
   try { saveAll(kind, items); return true; }
   catch (e) {
@@ -527,9 +745,7 @@ function saveItemWithAttachments(kind, items, item) {
   }
 }
 
-// ---- Page attachments: one "… attachments" area at the bottom of Home,
-// Calendar, Timer, Report, Account and Owner. Saved per account under
-// kind "pageattachments" as items { id: page, attachments: [...] }.
+// ---- Page attachments:
 const PAGE_ATTACH_PAGES = ["home", "calendar", "timer", "report", "account", "owner"];
 function getPageAttachments(page) {
   const item = getAll("pageattachments").find((x) => x.id === page);
@@ -595,12 +811,7 @@ function setupPageAttachments(page) {
 }
 PAGE_ATTACH_PAGES.forEach(setupPageAttachments);
 
-// ---- Per-item colour (optional): the learner picks a colour when saving
-// an item, so it is easy to find again among lots of items. Stored on the
-// item as a hex string ("" = no colour). Shown as a 4px stripe on the left
-// edge of the item card, a soft row tint, a small dot next to the
-// programme/subject badge, a named chip, and — for programmes — on the
-// card's top bar.
+// ---- Per-item colour (optional):
 const pendingColour = { prog: "", note: "", hw: "", goal: "", res: "", date: "" };
 function renderColourPickers() {
   document.querySelectorAll("[data-colour-picker]").forEach((box) => {
@@ -615,23 +826,17 @@ function renderColourPickers() {
       }).join("")}</div>`;
   });
 }
-// Left-edge stripe for an item card (empty when the item has no colour).
+
 function colourStyle(c) { return c ? `border-left:4px solid ${esc(c)}` : ""; }
-// Soft tint of the item's own colour behind the row.
 function colourTint(c) { return c ? `background:${esc(c)}14` : ""; }
-// Small dot shown next to the programme/subject badge.
 function colourDot(c) { return c ? `<span class="colour-dot" style="background:${esc(c)}"></span>` : ""; }
-// Named colour chip ("Blue", "Rust", …).
 function colourChip(c) {
   if (!c) return "";
   return `<span class="chip colour-chip">${colourDot(c)}${esc(colourName(c))}</span>`;
 }
 renderColourPickers();
 
-// ---- Edit an item: load it into its sheet form, so the learner can change
-// it (including its colour) and save it again. Only one item is edited at
-// a time; the form's button reads "Save changes" and a Cancel button
-// appears while editing. Cancelling resets every form.
+// ---- Edit an item:
 let editing = null; // { kind, id } or null
 const EDIT_FORMS = {
   programmes: { form: "progForm", label: "Add programme" },
@@ -668,8 +873,7 @@ function cancelEdit() {
 }
 document.querySelectorAll(".edit-cancel").forEach((b) => b.addEventListener("click", cancelEdit));
 
-// ---- Sheet modal: forms open as a bottom sheet on phones, a centred
-// max-w-lg card on desktop. The sheet title is the form's heading.
+// ---- Sheet modal:
 const SHEET_KINDS = { programmes: "form-programmes", notes: "form-notes", homework: "form-homework", goals: "form-goals", resources: "form-resources" };
 const SHEET_TITLES = {
   programmes: "Add a programme", notes: "Add a note", homework: "Add homework",
@@ -696,7 +900,7 @@ $("sheetOverlay").addEventListener("click", (e) => { if (e.target === $("sheetOv
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("sheetOverlay").classList.contains("hidden")) cancelEdit();
 });
-// "+ Programme" / "+ Note" / "+ Homework" buttons open a fresh sheet form.
+
 function openSheetAdd(kind) {
   cancelEditSilent();
   openSheet(kind);
@@ -717,7 +921,7 @@ document.addEventListener("click", (e) => {
   const s = e.target.closest("[data-sheet]");
   if (s) {
     openSheetAdd(s.dataset.sheet);
-    // QuickAdd from a programme's detail page: preselect that programme.
+    // QuickAdd from a programme's detail page:
     if (s.dataset.prog) {
       const selId = { homework: "hwProg", notes: "noteProg", goals: "goalProg", resources: "resProg" }[s.dataset.sheet];
       if (selId && $(selId)) $(selId).value = s.dataset.prog;
@@ -726,7 +930,7 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// ---- Hamburger menu (slide-in drawer) + hub tabs ----
+// ---- Hamburger menu {slide-in drawer} + hub tabs ----
 function refreshTopAccount() {
   if (!currentUser) return;
   const p = currentUser.profile || {};
@@ -755,7 +959,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
 
-// ---- Banner: the ONLY banner in the app is on Home (bg-wide.jpg). ----
+// ---- Banner: ----
 function setBanner(name) {
   const banner = $("heroBanner");
   if (!banner) return;
@@ -763,9 +967,8 @@ function setBanner(name) {
 }
 
 function showTab(name) {
-  if (name === "owner" && !isOwner()) name = "account"; // non-owners fall through to the Account tab
+  if (name === "owner" && !isOwner()) name = "account";
   if (name === "progdetail") {
-    // Programme detail replaces the Programmes tab; the menu still highlights Programmes.
     hubTab = "progdetail";
     setBanner("progdetail");
     document.querySelectorAll(".menu-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === "programmes"));
@@ -792,9 +995,8 @@ document.addEventListener("click", (e) => {
   if (go) { showTab(go.dataset.goto); }
 });
 
-// ---- Delete confirmation (notes + programmes): trash opens an inline
-// "Delete / Keep" box instead of deleting straight away. ----
-let pendingDelete = null; // { kind: "notes"|"programmes", id } or null
+// Delete confirmation (notes + programmes):
+let pendingDelete = null;
 
 function refreshAll() {
   const progs = getAll("programmes");
@@ -817,7 +1019,6 @@ function refreshAll() {
   refreshTopAccount();
   refreshAllPageAttachments();
   refreshSubjectSuggestions();
-  // Keep the programme detail page fresh when it is the active tab.
   if (hubTab === "progdetail" && currentDetailProgId) renderProgDetail(currentDetailProgId);
 }
 
@@ -832,23 +1033,54 @@ function refreshHome() {
   $("dateLine").textContent = datePart + " · " + (overdue ? overdue + " homework overdue" : open.length ? open.length + " homework still open" : "no homework open");
   $("statHomework").textContent = open.length;
   $("statDone").textContent = done + " · " + (hw.length ? Math.round((done / hw.length) * 100) + "%" : "0%");
-  // Due next (up to 6, soonest first)
+  
   const due = [...open].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999")).slice(0, 6);
   const progs = progMap();
   $("dueList").innerHTML = due.length
     ? due.map((h) => hwItem(h, progs)).join("")
     : `<p><span class="pill green">Nothing open. All homework is done — well done.</span></p>`;
-  // Your programmes (up to 6 cards)
+  
   const progs6 = getAll("programmes").slice(0, 6);
   $("homeProgGrid").innerHTML = progs6.length ? progs6.map(progCard).join("") : "";
-  // Recent notes (up to 4)
+  
   const recent = [...getAll("notes")].sort((a, b) => (b.updatedAt || b.created || "").localeCompare(a.updatedAt || a.created || "")).slice(0, 4);
   $("recentNotes").innerHTML = recent.length ? recent.map((n) => noteCard(n, true)).join("") : "<p class='muted'>No notes yet.</p>";
 }
 
-// ---- Motivation sentence (owner writes, everyone votes) ----
-function getMotivation() { return store.read("studynest:motivation", { text: "", likes: [], dislikes: [] }); }
-function saveMotivation(m) { store.write("studynest:motivation", m); }
+// ---- Motivation sentence ----
+
+let motivationCache = { text: "", likes: [], dislikes: [] };
+async function loadMotivation() {
+  try {
+    const snap = await getDoc(doc(db, "app", "motivation"));
+    if (snap.exists()) {
+      const d = snap.data();
+      const votes = d.votes || {};
+      motivationCache = {
+        text: d.text || "",
+        likes: Object.keys(votes).filter((k) => votes[k] === "like"),
+        dislikes: Object.keys(votes).filter((k) => votes[k] === "dislike"),
+      };
+    } else {
+      motivationCache = { text: "", likes: [], dislikes: [] };
+    }
+  } catch (e) {
+    console.warn("StudyNest: could not load the motivation sentence", e);
+    motivationCache = { text: "", likes: [], dislikes: [] };
+  }
+}
+function getMotivation() { return motivationCache; }
+function saveMotivation(m) {
+  motivationCache = m;
+  if (!fbUser) return;
+  const votes = {};
+  m.likes.forEach((u) => { votes[u] = "like"; });
+  m.dislikes.forEach((u) => { votes[u] = "dislike"; });
+  setDoc(doc(db, "app", "motivation"), { text: m.text || "", votes }).catch((e) => {
+    console.warn("StudyNest: could not save the motivation sentence online yet", e);
+    showSyncBanner();
+  });
+}
 function refreshMotivation() {
   const m = getMotivation();
   const hasText = !!m.text;
@@ -860,8 +1092,8 @@ function refreshMotivation() {
     $("motivationText").textContent = m.text;
     $("likeCount").textContent = m.likes.length;
     $("dislikeCount").textContent = m.dislikes.length;
-    $("likeBtn").classList.toggle("voted", m.likes.includes(currentUser.email));
-    $("dislikeBtn").classList.toggle("voted", m.dislikes.includes(currentUser.email));
+    $("likeBtn").classList.toggle("voted", m.likes.includes(currentUser.uid));
+    $("dislikeBtn").classList.toggle("voted", m.dislikes.includes(currentUser.uid));
   }
   if (isOwner()) {
     $("motivationInput").value = m.text || "";
@@ -872,12 +1104,12 @@ function vote(kind) {
   const m = getMotivation();
   if (!m.text) return;
   const other = kind === "likes" ? "dislikes" : "likes";
-  const i = m[kind].indexOf(currentUser.email);
-  if (i >= 0) m[kind].splice(i, 1); // tap again to remove your vote
+  const i = m[kind].indexOf(currentUser.uid);
+  if (i >= 0) m[kind].splice(i, 1); 
   else {
-    m[kind].push(currentUser.email);
-    const j = m[other].indexOf(currentUser.email);
-    if (j >= 0) m[other].splice(j, 1); // switch to the other vote
+    m[kind].push(currentUser.uid);
+    const j = m[other].indexOf(currentUser.uid);
+    if (j >= 0) m[other].splice(j, 1); 
   }
   saveMotivation(m);
   refreshMotivation();
@@ -888,7 +1120,7 @@ $("motivationSave").onclick = () => {
   const text = $("motivationInput").value.trim();
   if (!text) return;
   const m = getMotivation();
-  if (m.text !== text) saveMotivation({ text, likes: [], dislikes: [] }); // counts reset when the sentence changes
+  if (m.text !== text) saveMotivation({ text, likes: [], dislikes: [] }); 
   delete $("motivationOwner").dataset.editing;
   refreshMotivation();
 };
@@ -936,7 +1168,7 @@ function progCard(p) {
       <p class="prog-meta">${esc(p.institution || "")}${p.institution && p.category ? " · " : ""}${esc(p.category || "")}</p>
       ${p.goal ? `<p class="prog-goal-line">Goal: ${esc(p.goal)}</p>` : ""}
       ${subjects || more ? `<div class="chips">${subjects}${more}</div>` : ""}
-      <div class="prog-foot"><span>${s.notes} notes · ${s.hw} homework · ${s.atts} attachments</span><span>${s.pct}% done</span></div>
+      <div class="prog-foot"><span>${s.notes} ${plural(s.notes, "note", "notes")} · ${s.hw} homework · ${s.atts} ${plural(s.atts, "attachment", "attachments")}</span><span>${s.pct}% done</span></div>
       <div class="progress"><i style="width:${s.pct}%"></i></div>
     </div>
   </article>`;
@@ -954,7 +1186,7 @@ function refreshProgrammes() {
   ["noteProg", "hwProg", "goalProg", "resProg"].forEach((id) => { const el = $(id); if (el) el.innerHTML = progSelectOptions(el.value || ""); });
 }
 
-// Programme detail (replaces the Programmes tab when a card is opened).
+// Programme detail
 let currentDetailProgId = null;
 let pendingDeleteProg = false;
 function renderProgDetail(id) {
@@ -976,7 +1208,7 @@ function renderProgDetail(id) {
         <p class="prog-meta">${esc(p.institution || "")}${p.institution && p.category ? " · " : ""}${esc(p.category || "")}${p.start ? " · " + esc(p.start) : ""}${p.end ? " → " + esc(p.end) : ""}</p>
         ${p.goal ? `<p><strong>Goal:</strong> ${esc(p.goal)}</p>` : ""}
         ${p.description ? `<p>${esc(p.description)}</p>` : ""}
-        <div class="prog-foot"><span>${s.notes} notes · ${s.hw} homework · ${s.atts} attachments</span><span>${s.pct}% done</span></div>
+        <div class="prog-foot"><span>${s.notes} ${plural(s.notes, "note", "notes")} · ${s.hw} homework · ${s.atts} ${plural(s.atts, "attachment", "attachments")}</span><span>${s.pct}% done</span></div>
         <div class="progress"><i style="width:${s.pct}%"></i></div>
         <p style="margin-top:16px"><button class="btn primary" data-edit-prog="${p.id}" type="button">Edit</button> <button class="btn ghost" data-del-prog="${p.id}" type="button">Delete programme</button></p>
         ${pendingDeleteProg ? `<div class="remove-confirm delete-confirm"><p><strong>Delete this programme?</strong> Its subjects will be deleted, but its notes and homework will be kept as general items.</p><p><button class="btn primary" data-confirm-del-prog="${p.id}" type="button">Yes, delete programme</button> <button class="btn ghost" data-cancel-del type="button">Keep it</button></p></div>` : ""}
@@ -1006,7 +1238,7 @@ function renderProgDetail(id) {
     <div class="list divided">${hw.length ? hw.map((h) => hwItem(h, progs)).join("") : "<p class='muted'>No homework in this programme yet.</p>"}</div>
     <div class="section-head"><h2>Notes</h2><button class="btn outline-pill" data-sheet="notes" data-prog="${p.id}" type="button">+ Note</button></div>
     <div class="notes-grid">${notes.length ? notes.map((n) => noteCard(n, true)).join("") : "<p class='muted'>No notes in this programme yet.</p>"}</div>`;
-  // Detail-page attachment pickers (saved straight onto the programme).
+  
   const fileEl = $("progDetailAttachFile");
   if (fileEl) fileEl.onchange = async (e) => {
     const progs2 = getAll("programmes");
@@ -1092,7 +1324,6 @@ function refreshNotes() {
   $("notesSubtitle").textContent = pinnedCount
     ? `Your notes, pinned ones first. ${pinnedCount} pinned.`
     : "Your notes, pinned ones first.";
-  // Programme filter options (only programmes that have notes, plus All).
   const withNotes = new Set(getAll("notes").map((n) => n.progId || ""));
   const opts = [`<option value="">All programmes</option>`]
     .concat(getAll("programmes").filter((p) => withNotes.has(p.id)).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`));
@@ -1176,10 +1407,8 @@ $("hwSearch").oninput = (e) => { hwSearchQ = e.target.value || ""; refreshHomewo
 // ---- Calendar ----
 let calYear = new Date().getFullYear();
 let calMonth = new Date().getMonth();
-let selectedCalDate = todayStr(); // date clicked on the grid (YYYY-MM-DD)
+let selectedCalDate = todayStr();
 
-// Special dates that fall on a given day in the displayed month.
-// Yearly dates (e.g. birthdays) match every year on the same month and day.
 function specialDatesOn(dateStr) {
   const [y, m, d] = dateStr.split("-");
   return getAll("dates").filter((s) => {
@@ -1204,7 +1433,7 @@ function refreshCalendar() {
   });
   const today = todayStr();
   let cells = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-dayname">${d}</div>`).join("");
-  // 42 cells: out-of-month days from the previous/next month, faded.
+  
   const prevMonthDays = new Date(calYear, calMonth, 0).getDate();
   const totalCells = 42;
   for (let i = 0; i < totalCells; i++) {
@@ -1223,13 +1452,12 @@ function refreshCalendar() {
   }
   $("calGrid").innerHTML = cells;
   refreshDateList();
-  // "Due today" / "Due {date}" — the selected day's rows.
   const progs = progMap();
   const sel = selectedCalDate || today;
   $("calDueTitle").textContent = sel === today ? "Due today" : "Due " + fmtDateLong(sel);
   const dueSel = [...getAll("homework")].filter((h) => h.due === sel).sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
   $("calDueList").innerHTML = dueSel.length ? dueSel.map((h) => hwItem(h, progs)).join("") : "<p class='muted'>Nothing due on this day.</p>";
-  // Due this week (today + next 6 days)
+  
   const weekEnd = new Date(); weekEnd.setDate(weekEnd.getDate() + 6);
   const weekEndStr = weekEnd.toISOString().slice(0, 10);
   const dueWeek = [...getAll("homework")]
@@ -1240,8 +1468,6 @@ function refreshCalendar() {
 $("calPrev").onclick = () => { calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } refreshCalendar(); };
 $("calNext").onclick = () => { calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } refreshCalendar(); };
 $("calToday").onclick = () => { const n = new Date(); calYear = n.getFullYear(); calMonth = n.getMonth(); selectedCalDate = todayStr(); refreshCalendar(); };
-
-// Click a day to select it — fills the date in the "Add a special date" form.
 $("calGrid").onclick = (e) => {
   const cell = e.target.closest(".cal-day[data-cal-date]");
   if (!cell) return;
@@ -1250,7 +1476,6 @@ $("calGrid").onclick = (e) => {
   refreshCalendar();
 };
 
-// "Your special dates" list, sorted by month and day.
 function refreshDateList() {
   const dates = [...getAll("dates")].sort((a, b) => (a.date.slice(5) + a.date.slice(0, 4)).localeCompare(b.date.slice(5) + b.date.slice(0, 4)));
   $("dateList").innerHTML = dates.length ? dates.map((s) => {
@@ -1264,7 +1489,6 @@ function refreshDateList() {
   }).join("") : "<p class='muted'>No special dates yet — click a day on the calendar and save your first one.</p>";
 }
 
-// "Repeat every year" is ON by default for birthdays, OFF otherwise.
 $("dateType").onchange = () => { $("dateYearly").checked = $("dateType").value === "Birthday"; };
 
 $("dateForm").onsubmit = (e) => {
@@ -1403,7 +1627,7 @@ const clampBreakMin = (v, fallback) => {
   return Number.isFinite(n) && n >= 1 && n <= 180 ? n : fallback;
 };
 function timerMinutes() {
-  const saved = currentUser ? store.read(key("timersettings"), null) : null;
+  const saved = cache.timersettings || null;
   return {
     study: clampStudyMin(saved?.study, TIMER_DEFAULTS.study),
     break: clampBreakMin(saved?.break, TIMER_DEFAULTS.break),
@@ -1411,7 +1635,9 @@ function timerMinutes() {
 }
 function saveTimerMinutes(study, brk) {
   if (!currentUser) return;
-  store.write(key("timersettings"), { study: clampStudyMin(study, TIMER_DEFAULTS.study), break: clampBreakMin(brk, TIMER_DEFAULTS.break) });
+  cache.timersettings = { study: clampStudyMin(study, TIMER_DEFAULTS.study), break: clampBreakMin(brk, TIMER_DEFAULTS.break) };
+  writeMirror("timersettings", cache.timersettings);
+  scheduleSingletonSync("timersettings");
 }
 let timerMode = "study";
 let timerLeft = TIMER_DEFAULTS.study * 60;
@@ -1432,8 +1658,12 @@ function beep() {
     o.start(); o.stop(ctx.currentTime + 0.5);
   } catch { /* sound not available in this browser */ }
 }
-function studyLog() { return store.read(key("studylog"), {}); }
-function saveStudyLog(log) { store.write(key("studylog"), log); }
+function studyLog() { return cache.studylog || {}; }
+function saveStudyLog(log) {
+  cache.studylog = log;
+  writeMirror("studylog", log);
+  scheduleSingletonSync("studylog");
+}
 function addStudyMinutes(min) {
   if (min <= 0) return;
   const log = studyLog();
@@ -1456,9 +1686,9 @@ function weekStudyMinutes() {
   }
   return total;
 }
-// Finished study sessions, saved per account (newest first, latest 30 kept).
-function timerSessions() { return store.read(key("timersessions"), []); }
-function saveTimerSessions(list) { store.write(key("timersessions"), list); }
+// Finished study sessions,
+function timerSessions() { return getAll("timersessions"); }
+function saveTimerSessions(list) { saveAll("timersessions", list); }
 function recordTimerSession(min, mode) {
   if (!currentUser || min <= 0) return;
   const list = timerSessions();
@@ -1513,7 +1743,6 @@ function renderTimer() {
   $("studyMinutes").disabled = disabled;
   $("breakMinutes").disabled = disabled;
   document.querySelectorAll(".timer-presets button").forEach((b) => { b.disabled = disabled; });
-  // "Finish & save" shows in study mode only, once something has elapsed.
   const finish = $("timerFinish");
   const showFinish = timerMode === "study" && studyElapsed > 0 && !timerRunning;
   finish.classList.toggle("hidden", !showFinish);
@@ -1547,7 +1776,7 @@ function timerTick() {
   if (timerMode === "study") studyElapsed++;
   if (timerLeft <= 0) {
     clearInterval(timerId); timerId = null; timerRunning = false; timerPaused = false;
-    beep(); // short beep when the timer finishes
+    beep();
     const mins = timerMinutes();
     if (timerMode === "study") {
       addStudyMinutes(mins.study);
@@ -1612,8 +1841,6 @@ function readTimerInputs() {
   };
 }
 function previewTimerMinutes(mins) {
-  // Light refresh while typing: presets, switch labels, intro and the
-  // display — but not the inputs themselves, so typing is never disturbed.
   document.querySelectorAll(".timer-presets").forEach((box) => {
     const target = box.dataset.target === "studyMinutes" ? mins.study : mins.break;
     box.querySelectorAll("button").forEach((b) => b.classList.toggle("active", Number(b.dataset.min) === target));
@@ -1653,7 +1880,6 @@ document.querySelectorAll(".timer-presets button").forEach((b) => {
 });
 refreshTimerSettingsUI();
 
-// Studied without the timer? Add the minutes by hand (1–720).
 $("manualAddBtn").onclick = () => {
   const raw = parseInt($("manualMinutes").value, 10);
   const n = Number.isFinite(raw) && raw >= 1 && raw <= 720 ? raw : 0;
@@ -1669,7 +1895,7 @@ $("manualAddBtn").onclick = () => {
 // ---- Progress report (Monday–Sunday week) ----
 function mondayOfWeek(d) {
   const x = new Date(d);
-  const day = (x.getDay() + 6) % 7; // Monday = 0
+  const day = (x.getDay() + 6) % 7;
   x.setDate(x.getDate() - day);
   return x;
 }
@@ -1776,14 +2002,11 @@ $("editProfileBtn").onclick = () => {
   $("profName").focus();
 };
 $("profileCancelBtn").onclick = () => { profileEditing = false; refreshProfile(); };
-$("profileForm").onsubmit = (e) => {
+ $("profileForm").onsubmit = async (e) => {
   e.preventDefault();
-  const users = getUsers();
-  const user = users[currentUser.email];
-  if (!user) return;
-  user.name = $("profName").value.trim() || user.name;
-  user.profile = {
-    ...(user.profile || {}),
+  const name = $("profName").value.trim() || currentUser.name;
+  const profile = {
+    ...(currentUser.profile || {}),
     country: $("profCountry").value.trim(),
     city: $("profCity").value.trim(),
     level: $("profLevel").value,
@@ -1791,16 +2014,22 @@ $("profileForm").onsubmit = (e) => {
     subjects: $("profSubjects").value.trim(),
     bio: $("profBio").value.trim(),
   };
-  saveUsers(users);
-  currentUser = user;
-  store.write("studynest:session", user);
+  currentUser.name = name;
+  currentUser.profile = profile;
+  try {
+    await setDoc(doc(db, "users", fbUser.uid), { name, profile }, { merge: true });
+    if (name !== fbUser.displayName) { try { await updateProfile(fbUser, { displayName: name }); } catch (err) { /* the name is still saved above */ } }
+  } catch (err) {
+    console.warn("StudyNest: could not save the profile online yet", err);
+    showSyncBanner();
+  }
   profileEditing = false;
   $("greeting").textContent = "Hello, " + firstName();
   refreshProfile();
   refreshSubjectSuggestions();
 };
 
-// Profile picture: shrink big pictures automatically (max 512 px), save with the account.
+// Profile picture:
 $("photoInput").onchange = (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -1816,14 +2045,12 @@ $("photoInput").onchange = (e) => {
       canvas.height = Math.round(img.height * scale);
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-      const users = getUsers();
-      const user = users[currentUser.email];
-      if (!user) return;
-      user.profile = { ...(user.profile || {}), photo: dataUrl };
-      saveUsers(users);
-      currentUser = user;
-      store.write("studynest:session", user);
-      refreshProfile();
+      currentUser.profile = { ...(currentUser.profile || {}), photo: dataUrl };
+setDoc(doc(db, "users", fbUser.uid), { profile: currentUser.profile }, { merge: true }).catch((err) => {
+  console.warn("StudyNest: could not save the picture online yet", err);
+  showSyncBanner();
+});
+refreshProfile();
     };
     img.src = reader.result;
   };
@@ -1831,17 +2058,16 @@ $("photoInput").onchange = (e) => {
   e.target.value = "";
 };
 $("removePhotoBtn").onclick = () => {
-  const users = getUsers();
-  const user = users[currentUser.email];
-  if (!user || !user.profile?.photo) return;
-  delete user.profile.photo;
-  saveUsers(users);
-  currentUser = user;
-  store.write("studynest:session", user);
+  if (!currentUser.profile?.photo) return;
+  delete currentUser.profile.photo;
+  setDoc(doc(db, "users", fbUser.uid), { profile: { photo: deleteField() } }, { merge: true }).catch((err) => {
+    console.warn("StudyNest: could not remove the picture online yet", err);
+    showSyncBanner();
+  });
   refreshProfile();
 };
 
-// CV summary: copy it for the CV.
+// CV summary:
 $("copyCvBtn").onclick = async () => {
   const text = $("cvSummary").textContent;
   try { await navigator.clipboard.writeText(text); }
@@ -1855,11 +2081,11 @@ $("copyCvBtn").onclick = async () => {
   setTimeout(() => $("cvCopied").classList.add("hidden"), 2000);
 };
 
-// Owner view: every registered learner's saved profile.
+// Owner view:
 function refreshOwnerList() {
   $("ownerSection").classList.toggle("hidden", !isOwner());
   if (!isOwner()) return;
-  const users = Object.values(getUsers());
+  const users = learners;
   $("ownerList").innerHTML = users.length ? users.map((u) => {
     const p = u.profile || {};
     const from = [p.city, p.country].filter(Boolean).join(", ");
@@ -1875,12 +2101,12 @@ function refreshOwnerList() {
   }).join("") : "<p class='muted'>No learners registered yet.</p>";
 }
 
-// ---- Owner panel (menu item + tab, owner only) ----
-let pendingRemoveEmail = null; // learner whose inline removal confirmation is open
+// ---- Owner panel ----
+let pendingRemoveEmail = null;
 function refreshOwnerPanel() {
   $("ownerMenuItem").classList.toggle("hidden", !isOwner());
   if (!isOwner()) return;
-  const users = Object.values(getUsers());
+  const users = learners;
   let totalProgs = 0, totalNotes = 0, totalHw = 0;
   users.forEach((u) => {
     const c = userDataCounts(u.email);
@@ -1890,7 +2116,7 @@ function refreshOwnerPanel() {
   $("ownTotalProgrammes").textContent = totalProgs;
   $("ownTotalNotes").textContent = totalNotes;
   $("ownTotalHomework").textContent = totalHw;
-  // Motivational sentence (same shared sentence as the Home page).
+  // Motivational sentence
   const m = getMotivation();
   $("ownerMotivationInput").value = m.text || "";
   $("ownerMotivationRemove").classList.toggle("hidden", !m.text);
@@ -1898,7 +2124,7 @@ function refreshOwnerPanel() {
     ? `Showing now: "${m.text}" — ${m.likes.length} likes, ${m.dislikes.length} dislikes.`
     : "No motivational sentence yet.";
   $("ownerLearnerCount").textContent = users.length + (users.length === 1 ? " learner" : " learners");
-  // Every learner, in registration order.
+  // Every learner
   $("ownerPanelList").innerHTML = users.length ? users.map((u) => {
     const p = u.profile || {};
     const c = userDataCounts(u.email);
@@ -1919,12 +2145,12 @@ function refreshOwnerPanel() {
     ${p.subjects ? `<p>Studying ${esc(p.subjects)}</p>` : ""}
     ${p.bio ? `<p>${esc(p.bio)}</p>` : ""}
     ${!hasProfileDetails ? `<p class="muted">No profile details saved yet.</p>` : ""}
-    <p class="muted">Joined ${esc(joined)} · ${c.programmes} programme(s) · ${c.notes} note(s) · ${c.homework} homework · ${c.homeworkDone} done</p>
+    <p class="muted">Joined ${esc(joined)} · ${c.programmes} ${plural(c.programmes, "programme", "programmes")} · ${c.notes} ${plural(c.notes, "note", "notes")} · ${c.homework} homework · ${c.homeworkDone} done</p>
     ${isSelf ? "" : removeBox}</div>`;
   }).join("") : "<p class='muted'>No learners registered yet.</p>";
 }
 
-// Motivational sentence controls inside the Owner panel (same sentence as Home).
+// Motivational sentence
 $("ownerMotivationSave").onclick = () => {
   const text = $("ownerMotivationInput").value.trim();
   if (!text) return;
@@ -2120,7 +2346,7 @@ $("hwForm").onsubmit = (e) => {
   const addHw = (fileData) => {
     const hw = getAll("homework");
     let task = $("hwTask").value.trim();
-    if (!task && fileData) task = fileData.name; // blank name uses the file name
+    if (!task && fileData) task = fileData.name;
     if (editing && editing.kind === "homework") {
       const h = hw.find((x) => x.id === editing.id);
       if (h) {
@@ -2134,7 +2360,7 @@ $("hwForm").onsubmit = (e) => {
         h.done = h.status === "done";
         h.doneAt = h.status === "done" ? (h.doneAt || todayStr()) : null;
         h.colour = pendingColour.hw || "";
-        if (fileData) h.file = fileData; // no new file chosen = keep the old one
+        if (fileData) h.file = fileData;
         h.attachments = [...(h.attachments || []), ...pendingAttach.hw];
         saveItemWithAttachments("homework", hw, h);
       }
@@ -2219,7 +2445,7 @@ $("resForm").onsubmit = (e) => {
         r.link = normaliseLink($("resLink").value);
         r.note = $("resNote").value.trim();
         r.colour = pendingColour.res || "";
-        if (fileData) r.file = fileData; // no new file chosen = keep the old one
+        if (fileData) r.file = fileData;
         r.attachments = [...(r.attachments || []), ...pendingAttach.res];
         saveItemWithAttachments("resources", res, r);
       }
@@ -2252,26 +2478,22 @@ $("resForm").onsubmit = (e) => {
   } else addRes(null);
 };
 
-// ---- Global action buttons (one delegation for every data-* button) ----
+// ---- Global action buttons ----
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button"); if (!t) return;
-  // Pick a colour in a form (a swatch tap). The ring moves to the chosen swatch.
   if (t.dataset.colourPick !== undefined) {
     const [key, hex] = t.dataset.colourPick.split("|");
     pendingColour[key] = hex || "";
     renderColourPickers();
     return;
   }
-  // Open a programme's detail page.
   if (t.dataset.openProg) return renderProgDetail(t.dataset.openProg);
-  // Open an item in its sheet form for editing.
   if (t.dataset.editProg) return editProg(t.dataset.editProg);
   if (t.dataset.editNote) return editNote(t.dataset.editNote);
   if (t.dataset.editHw) return editHw(t.dataset.editHw);
   if (t.dataset.editGoal) return editGoal(t.dataset.editGoal);
   if (t.dataset.editRes) return editRes(t.dataset.editRes);
   if (t.dataset.editDate) return editDate(t.dataset.editDate);
-  // Delete with confirmation (notes + programmes).
   if (t.dataset.delNote) { pendingDelete = { kind: "notes", id: t.dataset.delNote }; refreshAll(); return; }
   if (t.dataset.delProg) { pendingDeleteProg = true; renderProgDetail(currentDetailProgId); return; }
   if (t.dataset.confirmDel !== undefined) {
@@ -2284,7 +2506,7 @@ document.addEventListener("click", (e) => {
   }
   if (t.dataset.confirmDelProg) {
     const id = t.dataset.confirmDelProg;
-    // Notes and homework stay, as general items; subjects go with the programme.
+    // Notes and homework stay, as general items;
     const notes = getAll("notes").map((n) => n.progId === id ? { ...n, progId: "" } : n);
     saveAll("notes", notes);
     const hw = getAll("homework").map((h) => h.progId === id ? { ...h, progId: "" } : h);
@@ -2303,7 +2525,6 @@ document.addEventListener("click", (e) => {
   if (t.dataset.delGoal) return del("goals", "delGoal");
   if (t.dataset.delRes) return del("resources", "delRes");
   if (t.dataset.delDate) return del("dates", "delDate");
-  // Delete one attachment only — the item itself stays.
   if (t.dataset.delAttach) {
     const [kind, itemId, attId] = t.dataset.delAttach.split("|");
     if (kind === "pageattachments") {
@@ -2319,14 +2540,12 @@ document.addEventListener("click", (e) => {
     if (hubTab === "progdetail" && currentDetailProgId) renderProgDetail(currentDetailProgId);
     return;
   }
-  // Remove an attachment chosen in a form but not saved yet.
   if (t.dataset.delPending) {
     const [key, attId] = t.dataset.delPending.split("|");
     pendingAttach[key] = (pendingAttach[key] || []).filter((a) => a.id !== attId);
     renderAttachPreview(key);
     return;
   }
-  // View / hide a PDF inside the page.
   if (t.dataset.pdfToggle) {
     const view = document.querySelector(`[data-pdf-view="${t.dataset.pdfToggle}"]`);
     if (view) {
@@ -2335,14 +2554,12 @@ document.addEventListener("click", (e) => {
     }
     return;
   }
-  // Remove a subject chip on the programme detail page.
   if (t.dataset.delSubject) {
     const progs = getAll("programmes");
     const p = progs.find((x) => x.id === currentDetailProgId);
     if (p) { p.subjects = (p.subjects || []).filter((s2) => s2 !== t.dataset.delSubject); saveAll("programmes", progs); renderProgDetail(currentDetailProgId); refreshAll(); }
     return;
   }
-  // Remove the saved homework/resource file while editing (the item stays).
   if (t.dataset.removeHwfile) {
     const hw = getAll("homework");
     const h = hw.find((x) => x.id === t.dataset.removeHwfile);
@@ -2377,40 +2594,45 @@ document.addEventListener("click", (e) => {
     }
     return;
   }
-  // Delete one finished timer session.
   if (t.dataset.delSession) {
     saveTimerSessions(timerSessions().filter((s) => s.id !== t.dataset.delSession));
     refreshTimerPanel();
     return;
   }
   if (t.dataset.removeLearner) {
-    // Owner panel only: open the inline removal confirmation for this learner (never the owner themself).
+    // Owner panel only:
     const email = t.dataset.removeLearner;
     if (email === currentUser.email) return;
     pendingRemoveEmail = email;
     refreshOwnerPanel();
     return;
   }
-  if (t.dataset.confirmRemove) {
-    // Owner panel only: delete the learner and all of their data.
-    const email = t.dataset.confirmRemove;
-    const users = getUsers();
-    const target = users[email];
-    if (!target || email === currentUser.email) return;
-    delete users[email];
-    saveUsers(users);
-    ["programmes", "notes", "homework", "goals", "resources", "dates", "studylog", "timersessions", "timersettings", "pageattachments", "theme", "learner-hub-theme-mode"].forEach((kind) =>
-      localStorage.removeItem(`studynest:${email}:${kind}`));
-    const m = getMotivation(); // also remove their motivation votes
-    m.likes = m.likes.filter((e2) => e2 !== email);
-    m.dislikes = m.dislikes.filter((e2) => e2 !== email);
-    saveMotivation(m);
+   if (t.dataset.confirmRemove) {
+  // Owner panel only: mark the learner "removed" so they cannot sign
+  // back in. (Their Firebase login itself cannot be deleted from a
+  // website — that needs the Firebase console.)
+  const email = t.dataset.confirmRemove;
+  const target = learners.find((u) => u.email === email);
+  if (!target || email === currentUser.email) return;
+  (async () => {
+    try {
+      const m = getMotivation(); // also remove their motivation votes
+      m.likes = m.likes.filter((u) => u !== target.uid);
+      m.dislikes = m.dislikes.filter((u) => u !== target.uid);
+      saveMotivation(m);
+      await setDoc(doc(db, "users", target.uid), { removed: true, email: target.email, name: target.name, created: target.created || "" }, { merge: true });
+    } catch (e) {
+      alert("Could not remove that learner: " + (e?.message || e));
+      return;
+    }
     pendingRemoveEmail = null;
+    await loadLearners();
     refreshMotivation();
     refreshOwnerPanel();
     refreshOwnerList();
-    return;
-  }
+  })();
+  return;
+}
   if (t.dataset.cancelRemove !== undefined) {
     pendingRemoveEmail = null;
     refreshOwnerPanel();
@@ -2436,7 +2658,7 @@ function showApp() {
   $("menuBtn").classList.remove("hidden");
   $("accountBtn").classList.remove("hidden");
   $("greeting").textContent = "Hello, " + firstName();
-  migrateUserData();
+  refreshVerifyBanner();
   refreshProfile();
   renderTimer();
   refreshTimerSettingsUI();
@@ -2450,5 +2672,26 @@ function showAuth() {
   $("accountBtn").classList.add("hidden");
   $("authScreen").classList.remove("hidden");
   setMode("signin"); // Sign in opens by default on every load
+  if (pendingAuthMessage) {
+    const el = $("authError");
+    el.textContent = pendingAuthMessage;
+    el.classList.remove("hidden");
+    pendingAuthMessage = "";
+  }
 }
-if (currentUser) showApp(); else showAuth();
+// Boot: Firebase Authentication decides which screen to show.
+onAuthStateChanged(auth, (user) => {
+  if (user) {
+    enterApp(user, "");
+  } else {
+    fbUser = null;
+    currentUser = null;
+    loadPromise = null;
+    loadUid = null;
+    cache = {};
+    lastSynced = {};
+    learners = [];
+    motivationCache = { text: "", likes: [], dislikes: [] };
+    showAuth();
+  }
+});

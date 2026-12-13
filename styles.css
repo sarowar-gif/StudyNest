@@ -124,7 +124,7 @@
   font-display: swap;
   src: url(fonts/PublicSans-800-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}/* StudyNest — styles. Change colours, fonts and spacing here. */
+}/* StudyNest — styles. */
 :root {
   --bg: #ffffff;
   --surface: #ffffff;
@@ -143,7 +143,7 @@
   --serif: "Newsreader", Georgia, 'Times New Roman', serif;
   --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-/* Dark mode — deep navy. Applied when <html data-theme="dark">. */
+/* Dark mode — deep navy. */
 html[data-theme="dark"] {
   --bg: #0d1220;
   --surface: #131c2e;
@@ -197,7 +197,7 @@ a { color: var(--accent); }
   font-size: 12px; font-weight: 700; margin-left: auto;
 }
 
-/* The ONLY banner: Home only. Centred, rounded, bordered card. */
+/* The ONLY banner:*/
 .hero-banner { max-width: 757px; margin: 24px auto; aspect-ratio: 2448 / 1024; background-image: url("bg-wide.jpg"); background-size: contain; background-repeat: no-repeat; background-position: center; background-color: var(--surface-alt); border-radius: 24px; border: 1px solid var(--border); }
 
 /* Landing */
@@ -259,7 +259,7 @@ html[data-theme="dark"] .btn.primary { color: #0d1220; }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .section-head h2 { margin-bottom: 4px; }
 
-/* Hub layout: Home is full-width left-aligned; other pages are a centred max-w-5xl column */
+/* Hub layout: */
 .hub-wrap { max-width: 1024px; margin: 0 auto; padding: 32px 24px 64px; text-align: left; }
 .hub-wrap.home-full { max-width: none; }
 .greeting { font-size: 40px; }
@@ -332,7 +332,7 @@ html[data-theme="dark"] .summary-line { background: #052e16; color: #86efac; }
 .account-actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
 footer { text-align: center; color: var(--dim); padding: 24px; font-size: 13px; border-top: 1px solid var(--border); }
 
-/* Header right: Mode icon button + dropdown, Account pill */
+/* Header right: */
 .header-right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .mode-wrap { position: relative; }
 .mode-btn {
@@ -387,7 +387,7 @@ html[data-theme="dark"] .account-btn.active { color: #0d1220; }
   position: absolute; top: 4px; right: 5px; width: 9px; height: 9px;
   border-radius: 50%; background: var(--accent); border: 2px solid var(--surface);
 }
-/* Hamburger menu: a slide-in drawer from the left, like a sidebar card. */
+/* Hamburger menu: */
 .menu-backdrop {
   position: fixed; inset: 0; z-index: 30;
   background: rgba(20, 16, 8, .35);
@@ -456,7 +456,7 @@ html[data-theme="dark"] .menu-item.active { color: #0d1220; }
 }
 .preset:hover { background: var(--accent-soft); }
 
-/* Motivation sentence (Home) */
+/* Motivation sentence */
 .motivation {
   background: var(--accent-soft); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 18px 20px; margin: 20px 0;
@@ -475,7 +475,7 @@ html[data-theme="dark"] .menu-item.active { color: #0d1220; }
 #motivationEditRow { display: flex; gap: 10px; flex-wrap: wrap; }
 #motivationEditRow input { flex: 1; min-width: 220px; }
 
-/* Owner panel: motivation row + learner "Owner" badge */
+/* Owner panel: */
 .owner-motivation-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
 .owner-motivation-row input { flex: 1; min-width: 220px; }
 .remove-confirm {
@@ -545,13 +545,12 @@ html[data-theme="dark"] .legend-done { background: #052e16; color: #86efac; }
 .cal-due-box { margin-top: 20px; }
 .cal-side h2 { margin-top: 0; }
 
-/* Timer — two columns: timer card on the left, week/manual/sessions on the right.
-   The Timer tab has no banner picture, like the hosted version. */
+/* Timer — two columns: */
 .timer-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; align-items: start; }
 .timer-card { text-align: left; padding: 24px; }
 .timer-card h2, .timer-side-card h2 { margin-top: 0; font-size: 20px; }
 .timer-card .btn { font-size: 17px; padding: 13px 24px; }
-/* Segmented Study/Break toggle at the top of the timer card */
+/* Segmented */
 .timer-seg { display: flex; background: var(--surface-alt); border-radius: 999px; padding: 4px; margin-bottom: 20px; }
 .seg-btn {
   flex: 1; border: 0; background: transparent; padding: 10px; border-radius: 999px;
@@ -574,7 +573,7 @@ html[data-theme="dark"] .seg-btn.active { color: #0d1220; }
 .timer-status { margin: 8px 0 0; font-size: 14px; }
 .timer-actions { display: flex; gap: 10px; justify-content: center; margin-bottom: 16px; }
 .timer-centre { text-align: center; }
-/* User-chosen timer minutes: number box + quick preset buttons */
+/* User-chosen timer minutes: */
 .timer-settings { display: flex; gap: 16px; justify-content: flex-start; flex-wrap: wrap; margin-bottom: 20px; text-align: left; }
 .timer-setting { min-width: 200px; flex: 1; max-width: 250px; }
 .timer-setting label { margin-top: 0; }
@@ -609,7 +608,7 @@ html[data-theme="dark"] .timer-presets button.active { color: #0d1220; }
 .report-cols .card h2 { margin-top: 0; font-size: 20px; }
 @media (max-width: 900px) { .report-cols { grid-template-columns: 1fr; } }
 
-/* Attachments — page areas (Home, Calendar, Timer, Report, Account, Owner) */
+/* Attachments — page areas */
 .attach-card { margin-top: 32px; }
 .attach-card h2 { margin-top: 0; }
 .attach-actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0 8px; }
@@ -618,9 +617,7 @@ html[data-theme="dark"] .timer-presets button.active { color: #0d1220; }
 .attach-link-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .attach-link-form input { flex: 1; min-width: 160px; }
 .attach-link-form .btn { flex: 0 0 auto; }
-/* Attachments (pictures, PDF, video, links) — optional on programmes, notes,
-   homework, special dates, goals and resources. Pictures are downscaled in
-   the browser before saving; files are limited to 10 MB each. */
+/* Attachments */
 .attach-box { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
 .attach-link-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .attach-link-row input { flex: 1; min-width: 160px; }
@@ -656,11 +653,7 @@ html[data-theme="dark"] .timer-presets button.active { color: #0d1220; }
 }
 .file-drop input { border: 0; padding: 0; }
 
-/* Per-item colour (optional): the learner picks a colour when saving an
-   item, so it is easy to find again among lots of items. The colour shows
-   as a 4px stripe on the left edge of the item card, a small dot next to
-   the programme/subject badge, and — for programmes — on the card's top
-   bar. Hosted palette: blue, teal, green, amber, rust, pink, plum, slate. */
+/* Per-item colour (optional):*/
 .colour-picker { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
 .colour-picker-label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
 .colour-swatches { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -678,7 +671,7 @@ html[data-theme="dark"] .timer-presets button.active { color: #0d1220; }
 }
 .colour-chip { display: inline-flex; align-items: center; }
 
-/* Filter rows: search + programme filter, filter pills, colour filter */
+/* Filter rows: */
 .filter-row { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0 4px; }
 .filter-row input[type="search"] { flex: 1; min-width: 200px; }
 .filter-row select { flex: 0 0 220px; min-width: 160px; }
@@ -710,14 +703,14 @@ html[data-theme="dark"] .filter-pill.active { color: #0d1220; }
 .goal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .goal-actions .btn { padding: 8px 14px; font-size: 14px; }
 
-/* Ruled lines for the note body (28px lines, like the hosted version) */
+/* Ruled lines for the note body */
 textarea.ruled {
   line-height: 28px;
   background-image: repeating-linear-gradient(transparent 0, transparent 27px, var(--border) 27px, var(--border) 28px);
   background-attachment: local;
 }
 
-/* Sheet modal: navy 45% dim overlay; bottom sheet on phones, centred max-w-lg card on desktop */
+/* Sheet modal: */
 .sheet-overlay {
   position: fixed; inset: 0; z-index: 40;
   background: rgba(23,32,58,.45);
@@ -753,3 +746,13 @@ textarea.ruled {
   .hero-banner { margin-bottom: 16px; }
   .form-row { grid-template-columns: 1fr; }
 }
+/* Firebase: */
+.verify-banner, .sync-banner { margin: 12px auto; max-width: 1100px; padding: 12px 16px; border-radius: 12px; }
+.verify-banner { border: 2px solid #f59e0b; background: #fffbeb; }
+.sync-banner { border: 2px solid #3b5bdb; background: #eff6ff; }
+.verify-banner p, .sync-banner p { margin: 4px 0; }
+.verify-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.ok { color: #15803d; font-weight: 600; }
+html[data-theme="dark"] .verify-banner { background: #2a2305; border-color: #f59e0b; }
+html[data-theme="dark"] .sync-banner { background: #17203a; border-color: #3b5bdb; }
+html[data-theme="dark"] .ok { color: #86efac; }
