@@ -884,3 +884,14 @@ html[data-theme="dark"] #tab-home .muted, html[data-theme="dark"] #tab-home .tin
 html[data-theme="dark"] #tab-home .chip { background: #1d2a44 !important; color: #c9d6f2 !important; border-color: #2c3d5f; }
 html[data-theme="dark"] #tab-home .stats { background: #0d1220; }
 html[data-theme="dark"] #tab-home #homeAttachList .attach { background: #1d2a44; }
+
+
+
+
+.robot-joint{margin:24px 0;padding:20px;border:1px solid var(--border,#334);border-radius:18px;text-align:center}
+.robot-joint img{width:260px;max-width:80%;border-radius:14px}
+.robot-joint label{display:block;margin:14px 0 8px;font-weight:700}
+.robot-joint input{width:min(520px,90%)}
+
+.robot-joint{max-width:420px;margin:24px 0 24px auto}
+.robot-joint img{width:220px}

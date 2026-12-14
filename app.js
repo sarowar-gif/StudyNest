@@ -2699,3 +2699,97 @@ onAuthStateChanged(auth, (user) => {
     showAuth();
   }
 });
+
+setInterval(() => { document.querySelector(".robot-joint").style.display = isOwner() ? "" : "none"; }, 1000);
+
+const robotSlider = document.getElementById("shoulderSlider");
+if (robotSlider) {
+  robotSlider.addEventListener("input", () => {
+    const v = Number(robotSlider.value);
+    const frame = 1 + Math.round(v / 100 * 9);
+    document.getElementById("robotPose").src =
+      "robot-poses/robot-" + String(frame).padStart(2, "0") + ".jpg";
+    document.getElementById("shoulderVal").textContent = Math.round(v * 0.9);
+  });
+}
+function robotSay(text) {
+  document.getElementById("robotSpeech").textContent = text;
+  const u = new SpeechSynthesisUtterance(text);
+  const voices = speechSynthesis.getVoices();
+  u.voice = voices.find(v => v.name.includes("Google US English"))
+    || voices.find(v => v.name.includes("Samantha"))
+    || voices.find(v => v.lang.startsWith("en")) || null;
+  u.rate = 0.9;
+  u.pitch = 0.6;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+function moveHand(to) {
+  const s = document.getElementById("shoulderSlider");
+  const step = () => {
+    s.value = Number(s.value) + Math.sign(to - s.value) * 2;
+    s.dispatchEvent(new Event("input"));
+    if (Math.abs(to - s.value) > 2) setTimeout(step, 60);
+  };
+  step();
+}
+function robotBrain(words) {
+  if (words.startsWith("schedule")) {
+    const tomorrow = words.includes("tomorrow");
+    const d = new Date(); if (tomorrow) d.setDate(d.getDate() + 1);
+    const date = d.toISOString().slice(0, 10);
+    const title = words.replace("schedule", "").replace("today", "").replace("tomorrow", "").trim() || "Study";
+    const dates = getAll("dates");
+    dates.push({ id: uid(), date, title, type: "Study", note: "Added by robot voice", yearly: false, created: new Date().toISOString(), colour: "", attachments: [] });
+    saveAll("dates", dates); refreshAll();
+    return "Scheduled " + title + " for " + (tomorrow ? "tomorrow." : "today.");
+  }
+  if (words.startsWith("add homework")) {
+    const task = words.replace("add homework", "").trim() || "Voice homework";
+    const hw = getAll("homework");
+    hw.push({ id: uid(), progId: "", subject: "", task, details: "", due: "", priority: "normal", status: "todo", done: false, doneAt: null, file: null, colour: "", attachments: [], created: new Date().toISOString() });
+    saveAll("homework", hw); refreshAll();
+    return "Homework added: " + task;
+  }
+  if (words.includes("open timer")) { showTab("timer"); return "Opening timer."; }
+  if (words.includes("open homework")) { showTab("homework"); return "Opening homework."; }
+  if (words.includes("open notes")) { showTab("notes"); return "Opening notes."; }
+  if (words.includes("open calendar")) { showTab("calendar"); return "Opening calendar."; }
+  if (words.includes("open programmes") || words.includes("open programs")) { showTab("programmes"); return "Opening programmes."; }
+  if (words.includes("go home")) { showTab("home"); return "Going home."; }
+  if (words.includes("down")) { moveHand(0); return "Hand down."; }
+  if (words.includes("hand") || words.includes("shoulder")) { moveHand(100); return "Moving my hand."; }
+  if (words.includes("leg")) return "Leg movement is coming next.";
+  if (words.includes("hello") || words.includes("hi")) return "Hello Ananda. I am listening.";
+  if (words.includes("how are you")) return "I am good. How are you?";
+  if (words.includes("i am good") || words.includes("i'm good")) return "Great. Let us study together.";
+  if (words.includes("your name")) return "I do not have a name yet. You will choose my name.";
+  if (words.includes("who are you")) return "I am your humanoid robot, built by Ananda.";
+  if (words.includes("time")) return "The time is " + new Date().toLocaleTimeString();
+  if (words.includes("study")) return "Let us study. Small steps every day.";
+  if (words.includes("ielts")) return "IELTS first. Your exam is on 22 February 2027.";
+  if (words.includes("tired")) return "Rest a little, drink water, then study again.";
+  if (words.includes("sad")) return "I am here with you. One small step at a time.";
+  if (words.includes("thank")) return "You are welcome.";
+  if (words.includes("bye") || words.includes("stop")) return "Goodbye Ananda.";
+  if (words.includes("joke")) return "Why did the robot go to school? To improve his memory.";
+  return "I heard you. Say schedule, add homework, open timer, or move hand.";
+}
+function robotListen() {
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) return;
+  const rec = new Rec();
+  rec.lang = "en-US";
+  rec.onresult = (e) => {
+    const words = e.results[0][0].transcript.toLowerCase();
+    robotSay(robotBrain(words));
+    if (!words.includes("bye") && !words.includes("stop"))
+      setTimeout(robotListen, 3500);
+  };
+  rec.onerror = () => setTimeout(robotListen, 1500);
+  rec.start();
+}
+document.getElementById("robotTalk").onclick = () => {
+  robotSay("Hello Ananda. I am listening.");
+  setTimeout(robotListen, 3000);
+};
