@@ -1,0 +1,46 @@
+rules_version = '2';
+
+// StudyNest Firestore rules.
+// Deny by default. A signed-in learner can read and write only their own
+// data under users/{uid}. The shared motivational sentence lives at
+// app/motivation: signed-in learners may read it and record their own vote;
+// only the project owner may change the sentence text. Replace OWNER_UID
+// with the owner's Firebase Authentication UID before publishing, or keep
+// sentence editing in the Firebase console only.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwnerOf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Learner profile document and every subcollection (programmes, notes,
+    // homework, goals, resources, dates, timersessions, meta).
+    match /users/{uid} {
+      allow read, write: if isOwnerOf(uid);
+
+      match /{document=**} {
+        allow read, write: if isOwnerOf(uid);
+      }
+    }
+
+    // Shared motivational sentence.
+    match /app/motivation {
+      allow read: if signedIn();
+      // Learners may only update the votes map, never the sentence text.
+      allow update: if signedIn()
+        && request.resource.data.text == resource.data.text
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes']);
+      // Creating or changing the sentence: project owner only.
+      allow create, update, delete: if signedIn() && request.auth.token.email == 'ananda127499@gmail.com';
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

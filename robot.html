@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Humanoid Robot — Joint Visualizer · StudyNest experiment</title>
+<meta name="description" content="A small robotics experiment by Sharowar Shosan: move a humanoid robot shoulder joint with a slider or voice commands.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=20261229">
+<style>
+.robot-wrap{max-width:720px;margin:40px auto;padding:0 20px}
+.robot-wrap img{width:100%;border-radius:16px}
+.robot-wrap input[type=range]{width:100%}
+</style>
+</head>
+<body>
+<main class="robot-wrap">
+<p><a href="./">← Back to StudyNest</a></p>
+<h1>Humanoid Robot — Joint Visualizer</h1>
+<p class="muted">A separate robotics experiment by Sharowar Shosan. Drag the slider to move the shoulder joint through the captured poses, or use voice commands such as “move hand”, “hand down” and “hello” in a browser that supports speech recognition.</p>
+<img id="robotPose" src="robot-poses/robot-01.jpg" alt="Humanoid robot shoulder pose">
+<label for="shoulderSlider">Shoulder: <span id="shoulderVal">0</span>°</label>
+<input id="shoulderSlider" type="range" min="0" max="100" value="0">
+<p id="robotSpeech" aria-live="polite">Hello. How is your day?</p>
+<button id="robotTalk" class="btn primary" type="button">Talk to me</button>
+</main>
+<script>
+const slider = document.getElementById("shoulderSlider");
+slider.addEventListener("input", () => {
+  const v = Number(slider.value);
+  const frame = 1 + Math.round(v / 100 * 19); // all 20 poses
+  document.getElementById("robotPose").src = "robot-poses/robot-" + String(frame).padStart(2, "0") + ".jpg";
+  document.getElementById("shoulderVal").textContent = Math.round(v * 0.9);
+});
+function robotSay(text) {
+  document.getElementById("robotSpeech").textContent = text;
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.9; u.pitch = 0.6;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function moveHand(to) {
+  const step = () => {
+    slider.value = Number(slider.value) + Math.sign(to - slider.value) * 2;
+    slider.dispatchEvent(new Event("input"));
+    if (Math.abs(to - slider.value) > 2) setTimeout(step, 60);
+  };
+  step();
+}
+function robotBrain(words) {
+  if (words.includes("go home") || words.includes("hand down")) { moveHand(0); return "Hand down."; }
+  if (words.includes("hand") || words.includes("shoulder")) { moveHand(100); return "Moving my hand."; }
+  if (words.includes("hello") || words.includes("hi")) return "Hello. I am listening.";
+  if (words.includes("how are you")) return "I am good. How are you?";
+  if (words.includes("your name")) return "I do not have a name yet.";
+  if (words.includes("who are you")) return "I am a humanoid robot experiment built by Sharowar Shosan.";
+  if (words.includes("time")) return "The time is " + new Date().toLocaleTimeString();
+  if (words.includes("joke")) return "Why did the robot go to school? To improve his memory.";
+  if (words.includes("bye") || words.includes("stop")) return "Goodbye.";
+  return "I heard you. Say move hand, hand down, or hello.";
+}
+function robotListen() {
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) { robotSay("Voice control is not supported in this browser. Please use the slider."); return; }
+  const rec = new Rec();
+  rec.lang = "en-US";
+  rec.onresult = (e) => {
+    const words = e.results[0][0].transcript.toLowerCase();
+    robotSay(robotBrain(words));
+    if (!words.includes("bye") && !words.includes("stop")) setTimeout(robotListen, 3500);
+  };
+  rec.onerror = () => setTimeout(robotListen, 1500);
+  rec.start();
+}
+document.getElementById("robotTalk").onclick = () => { robotSay("Hello. I am listening."); setTimeout(robotListen, 3000); };
+</script>
+</body>
+</html>

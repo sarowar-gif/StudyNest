@@ -50,7 +50,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(fonts/Newsreader-700-latin-ext.woff2) format('woff2');
+  src: url(fonts/Newsreader-600-latin-ext.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -58,7 +58,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(fonts/Newsreader-700-latin.woff2) format('woff2');
+  src: url(fonts/Newsreader-600-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -82,7 +82,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(fonts/PublicSans-600-latin-ext.woff2) format('woff2');
+  src: url(fonts/PublicSans-400-latin-ext.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -90,7 +90,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(fonts/PublicSans-600-latin.woff2) format('woff2');
+  src: url(fonts/PublicSans-400-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -98,7 +98,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(fonts/PublicSans-700-latin-ext.woff2) format('woff2');
+  src: url(fonts/PublicSans-400-latin-ext.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -106,7 +106,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(fonts/PublicSans-700-latin.woff2) format('woff2');
+  src: url(fonts/PublicSans-400-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -114,7 +114,7 @@
   font-style: normal;
   font-weight: 800;
   font-display: swap;
-  src: url(fonts/PublicSans-800-latin-ext.woff2) format('woff2');
+  src: url(fonts/PublicSans-400-latin-ext.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -122,7 +122,7 @@
   font-style: normal;
   font-weight: 800;
   font-display: swap;
-  src: url(fonts/PublicSans-800-latin.woff2) format('woff2');
+  src: url(fonts/PublicSans-400-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }/* StudyNest — styles. */
 :root {
@@ -759,7 +759,7 @@ html[data-theme="dark"] .ok { color: #86efac; }
 
 
 
-/* Home polish — Design 1 */
+/* Home layout */
 #tab-home .greeting { font-size: 42px; margin: 8px 0 4px; }
 #tab-home .motivation { background: linear-gradient(135deg, #1b2742, #2f4bd7); color: #fff; border-radius: 24px; padding: 22px 26px; }
 #tab-home .motivation-text { color: #fff; font-size: 20px; }
@@ -773,7 +773,7 @@ html[data-theme="dark"] .ok { color: #86efac; }
 #tab-home .progress i { background: linear-gradient(90deg, #2f4bd7, #7aa2ff); }
 @media (max-width: 700px) { #tab-home .stats { grid-template-columns: repeat(2, 1fr); } #tab-home .greeting { font-size: 32px; } }
 
-/* Home polish 2 — closer to picture */
+/* Home layout */
 .hero-banner { max-width: 1100px; aspect-ratio: 1600 / 520; background-size: cover; border-radius: 28px; }
 #tab-home .stat { position: relative; padding-left: 76px; }
 #tab-home .stat::before { position: absolute; left: 22px; top: 24px; font-size: 34px; }
@@ -785,63 +785,63 @@ html[data-theme="dark"] .ok { color: #86efac; }
 #tab-home .section-head h2 { font-size: 28px; }
 @media (max-width: 700px) { #tab-home .prog-grid { grid-template-columns: 1fr; } }
 
-/* Home polish 5 — full-width hero */
+/* Home layout */
 #tab-home .greeting, #tab-home #dateLine, #tab-home .motivation { width: 100vw; margin-left: calc(50% - 50vw); border-radius: 0; box-sizing: border-box; padding-left: max(42px, calc(50vw - 520px)); padding-right: max(42px, calc(50vw - 520px)); }
 
-/* Home polish 4 — dark hero like Design 1 */
+/* Home layout */
 .hero-banner { display: none; }
 #tab-home .greeting { position: static; background: linear-gradient(120deg, #0d1220 55%, #1b2742); color: #ffffff; margin-top: 0; padding-top: 42px; padding-bottom: 6px; text-shadow: none; }
 #tab-home #dateLine { position: static; background: linear-gradient(120deg, #0d1220 55%, #1b2742); color: #93aaff; margin: 0; padding-top: 0; padding-bottom: 10px; font-size: 18px; }
 #tab-home .motivation { background: linear-gradient(120deg, #0d1220 55%, #1b2742); margin: 0 0 22px; padding-top: 6px; padding-bottom: 34px; }
 #tab-home .motivation-text { font-size: 18px; color: #dbe6ff; }
 
-/* Home polish 6 — banner back inside hero */
+/* Home layout */
 #tab-home .greeting, #tab-home #dateLine, #tab-home .motivation { background-image: linear-gradient(90deg, #0d1220 42%, rgba(13,18,32,.55) 68%, rgba(13,18,32,.15)), url("bg-wide.jpg"); background-size: cover; background-position: center right; background-repeat: no-repeat; }
 
-/* Home polish 7 — one hero picture */
+/* Home layout */
 .home-hero { width: 100vw; margin-left: calc(50% - 50vw); margin-bottom: 22px; box-sizing: border-box; padding: 42px max(42px, calc(50vw - 520px)) 34px; background-image: linear-gradient(90deg, #0d1220 42%, rgba(13,18,32,.55) 68%, rgba(13,18,32,.15)), url("bg-wide.jpg"); background-size: cover; background-position: center right; background-repeat: no-repeat; }
 #tab-home .home-hero .greeting, #tab-home .home-hero #dateLine, #tab-home .home-hero .motivation { width: auto; margin-left: 0; padding-left: 0; padding-right: 0; background: transparent; }
 #tab-home .home-hero .greeting { padding-top: 0; }
 #tab-home .home-hero .motivation { margin-bottom: 0; padding-bottom: 0; }
 
-/* Home polish 8 — words far left */
+/* Home layout */
 .home-hero { padding-left: 42px; padding-right: 42px; }
 #tab-home .home-hero .motivation { border: 0; }
 
-/* Home polish 9 — name font */
+/* Home layout */
 #tab-home .greeting { font-family: var(--sans); font-weight: 800; font-size: 48px; letter-spacing: -1px; }
 
-/* Home polish 10 — full picture, no cut */
+/* Home layout */
 .home-hero { background-size: cover, auto 100%; background-position: center, right center; }
 
-/* Home polish 11 — white strip like Design 1 */
+/* Home layout */
 #tab-home .stats { background: #ffffff; width: 100vw; margin-left: calc(50% - 50vw); padding: 28px max(42px, calc(50vw - 520px)); box-sizing: border-box; }
 #tab-home .stat { box-shadow: 0 10px 28px rgba(13,18,32,.18); }
 #tab-home .section-head { justify-content: center; position: relative; }
 #tab-home .section-head .link-btn { position: absolute; right: 0; }
 
-/* Home polish 12 — blend + headings */
+/* Home layout */
 .home-hero { background-image: linear-gradient(90deg, #0d1220 38%, rgba(13,18,32,.72) 55%, rgba(13,18,32,.05) 78%), url("bg-wide.jpg"); }
 #tab-home .section-head h2 { font-family: var(--sans); font-weight: 800; }
 #tab-home .quick-add { margin: 4px 0 26px 42px; }
 
-/* Home polish 13 — fade picture edge */
+/* Home layout */
 .home-hero { position: relative; background-image: none; background-color: #0d1220; overflow: hidden; }
 .home-hero::before { content: ""; position: absolute; top: 0; right: 0; height: 100%; aspect-ratio: 2448 / 1024; background: url("bg-wide.jpg") right center / auto 100% no-repeat; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28%); mask-image: linear-gradient(90deg, transparent, #000 28%); }
 .home-hero > * { position: relative; z-index: 1; }
 
-/* Home polish 14 — picture full length */
+/* Home layout */
 .home-hero::before { width: 82%; aspect-ratio: auto; background-size: cover; background-position: center; }
 
-/* Home polish 15 — picture covers black space */
+/* Home layout */
 .home-hero { margin-top: -24px; }
 .home-hero::before { top: 0; height: 150%; width: 82%; }
 
-/* Home polish 16 — picture covers bottom black space */
+/* Home layout */
 .home-hero { overflow: visible; margin-bottom: 118px; }
 .home-hero::before { height: calc(100% + 118px); }
 
-/* Home polish 17 — smaller picture, clear words */
+/* Home layout */
 .home-hero { overflow: hidden; margin-bottom: 22px; }
 .home-hero::before { width: 67%; height: 100%; }
 #tab-home .greeting, #tab-home #dateLine, #tab-home .motivation { max-width: 50%; }
@@ -859,18 +859,18 @@ html[data-theme="dark"] .ok { color: #86efac; }
 #tab-home #homeAttachList > * { background: #eef2fb; border-radius: 16px; padding: 16px; }
 @media (max-width: 700px) { #tab-home .prog-grid, #tab-home #dueList, #tab-home #recentNotes, #tab-home #homeAttachList { grid-template-columns: 1fr; } }
 
-/* Home fix — force white cards, both modes */
-#tab-home .item { background: #ffffff !important; color: #17203a !important; width: 100%; box-sizing: border-box; }
+/* Home layout */
+#tab-home .item { background: #ffffff; color: #17203a; width: 100%; box-sizing: border-box; }
 #tab-home .item * { color: #17203a; }
-#tab-home .item .muted { color: #5b6b8c !important; }
-#tab-home .item .chip { background: #eef2fb !important; color: #33415e !important; }
+#tab-home .item .muted { color: #5b6b8c; }
+#tab-home .item .chip { background: #eef2fb; color: #33415e; }
 
-/* Home fix 2 — notes/homework/attachments full width */
-#tab-home #dueList, #tab-home #recentNotes { max-width: none !important; width: 100%; }
+/* Home layout */
+#tab-home #dueList, #tab-home #recentNotes { max-width: none; width: 100%; }
 #tab-home #homeAttachList > * { width: 100%; box-sizing: border-box; }
 
-/* Home fix 3 — notes, homework, attachments same length */
-#tab-home #dueList, #tab-home #recentNotes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: none !important; width: 100%; }
+/* Home layout */
+#tab-home #dueList, #tab-home #recentNotes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: none; width: 100%; }
 #tab-home #dueList .item, #tab-home #recentNotes .item { margin: 0; width: auto; box-sizing: border-box; }
 #tab-home #homeAttachList { display: block; }
 #tab-home #homeAttachList .attach-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -878,20 +878,27 @@ html[data-theme="dark"] .ok { color: #86efac; }
 @media (max-width: 700px) { #tab-home #dueList, #tab-home #recentNotes, #tab-home #homeAttachList .attach-list { grid-template-columns: 1fr; } }
 
 /* Dark mode cards dark, light mode white */
-html[data-theme="dark"] #tab-home .item, html[data-theme="dark"] #tab-home .prog-card, html[data-theme="dark"] #tab-home .attach-card, html[data-theme="dark"] #tab-home .stat { background: #131c2e !important; color: #eef1fb !important; }
+html[data-theme="dark"] #tab-home .item, html[data-theme="dark"] #tab-home .prog-card, html[data-theme="dark"] #tab-home .attach-card, html[data-theme="dark"] #tab-home .stat { background: #131c2e; color: #eef1fb; }
 html[data-theme="dark"] #tab-home .item *, html[data-theme="dark"] #tab-home .prog-card *, html[data-theme="dark"] #tab-home .attach-card *, html[data-theme="dark"] #tab-home .stat * { color: #eef1fb; }
-html[data-theme="dark"] #tab-home .muted, html[data-theme="dark"] #tab-home .tiny { color: #9fb0d0 !important; }
-html[data-theme="dark"] #tab-home .chip { background: #1d2a44 !important; color: #c9d6f2 !important; border-color: #2c3d5f; }
+html[data-theme="dark"] #tab-home .muted, html[data-theme="dark"] #tab-home .tiny { color: #9fb0d0; }
+html[data-theme="dark"] #tab-home .chip { background: #1d2a44; color: #c9d6f2; border-color: #2c3d5f; }
 html[data-theme="dark"] #tab-home .stats { background: #0d1220; }
 html[data-theme="dark"] #tab-home #homeAttachList .attach { background: #1d2a44; }
 
 
 
 
-.robot-joint{margin:24px 0;padding:20px;border:1px solid var(--border,#334);border-radius:18px;text-align:center}
-.robot-joint img{width:260px;max-width:80%;border-radius:14px}
-.robot-joint label{display:block;margin:14px 0 8px;font-weight:700}
-.robot-joint input{width:min(520px,90%)}
 
-.robot-joint{max-width:420px;margin:24px 0 24px auto}
-.robot-joint img{width:220px}
+
+/* Professional polish 2026-12-29 */
+.icon{width:1.05em;height:1.05em;vertical-align:-0.18em;flex:none}
+.menu-item .icon,.feature-icon .icon{width:1.15em;height:1.15em}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--accent,#3b5bdb);color:#fff;padding:10px 16px;z-index:200;border-radius:0 0 10px 0}
+.skip-link:focus{left:0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,520px);background:#1e293b;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:300;font-size:.95rem;text-align:center}
+:focus-visible{outline:3px solid var(--accent,#3b5bdb);outline-offset:2px;border-radius:6px}
+button,.btn,.menu-item{min-height:40px}
+.row button,.chip button{min-height:32px;padding:6px 10px}
+.demo-btn{margin-top:14px;width:100%}
+.eye-on{opacity:.65}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

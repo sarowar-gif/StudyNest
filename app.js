@@ -49,7 +49,7 @@ function friendlyAuthError(e) {
 }
 // Email verification banner: shown until the email is verified.
 function refreshVerifyBanner() {
-  const show = !!fbUser && !fbUser.emailVerified;
+  const show = !!fbUser && !fbUser.emailVerified && !demoMode;
   $("verifyBanner").classList.toggle("hidden", !show);
   if (show) $("verifyEmail").textContent = fbUser.email;
 }
@@ -91,7 +91,18 @@ const OLD_COLOUR_MAP = { "#a855f7": "#9333a6", "#f97316": "#c2410c", "#ef4444": 
 function normaliseColour(c) { return OLD_COLOUR_MAP[c] || c || ""; }
 function colourName(hex) { return (ITEM_COLOURS.find((c) => c.hex === hex) || {}).name || ""; }
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const localDateStr = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const todayStr = () => localDateStr();
+let demoMode = false;
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const initials = (name) => (name || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
@@ -180,7 +191,7 @@ document.querySelectorAll(".eye").forEach((btn) => {
     const input = $(btn.dataset.eye);
     const show = input.type === "password";
     input.type = show ? "text" : "password";
-    btn.textContent = show ? "🙈" : "👁️";
+    btn.setAttribute("aria-label", show ? "Hide password" : "Show password"); btn.classList.toggle("eye-on", show);
   };
 });
 
@@ -271,6 +282,7 @@ function enterApp(user, fallbackName) {
 }
 
 $("logoutBtn").onclick = async () => {
+  if (demoMode) { exitDemo(); return; }
   try { await fbSignOut(auth); } catch (e) { console.warn("sign out failed", e); }
   fbUser = null;
   currentUser = null;
@@ -281,6 +293,7 @@ $("logoutBtn").onclick = async () => {
 // Change password (Account tab): Firebase checks the current password first.
 $("changePassForm").onsubmit = async (e) => {
   e.preventDefault();
+  if (demoMode) { toast("Demo mode: create an account to change a password."); return; }
   const fail = (msg) => { const el = $("cpError"); el.textContent = msg; el.classList.remove("hidden"); $("cpOk").classList.add("hidden"); };
   const current = $("cpCurrent").value;
   const next = $("cpNew").value;
@@ -312,7 +325,7 @@ const SINGLETON_KINDS = ["studylog", "timersettings"];
 let cache = {}; // kind -> items (array) or object (singletons)
 let lastSynced = {}; // kind -> Map(id -> stripped JSON) for cheap change checks
 let kindSyncTimers = {};
-let learners = []; // owner only: every registered learner's profile + counts
+let learners = []; // kept empty: learner data is private per account
 
 // 1 note / 2 notes (and the same for other counted words).
 const plural = (n, one, many) => (n === 1 ? one : many);
@@ -331,6 +344,7 @@ function stripForCloud(item) {
 // Backup copy in this browser (localStorage), per account.
 function mirrorKey(kind) { return `studynest:fb:${fbUser ? fbUser.uid : "anon"}:${kind}`; }
 function writeMirror(kind, value) {
+  if (demoMode) return true;
   try { store.write(mirrorKey(kind), value); return true; }
   catch (e) {
     try { store.write(mirrorKey(kind), Array.isArray(value) ? value.map(stripForCloud) : value); return true; }
@@ -444,8 +458,7 @@ function scheduleCountsSync() {
 // How many programmes / notes / homework one learner has.
 function userDataCounts(email) {
   if (currentUser && email === currentUser.email) return computeOwnCounts();
-  const learner = learners.find((u) => u.email === email);
-  return learner?.counts || { programmes: 0, notes: 0, homework: 0, homeworkDone: 0 };
+  return { programmes: 0, notes: 0, homework: 0, homeworkDone: 0 };
 }
 
 const progMap = () => Object.fromEntries(getAll("programmes").map((p) => [p.id, p]));
@@ -517,7 +530,6 @@ async function loadUserData(user, fallbackName) {
     store.write("studynest:theme", st.data().theme);
   }
   await loadMotivation();
-  if (isOwner()) await loadLearners();
   for (const kind of pending) {
     if (stashed[kind] === null || stashed[kind] === undefined) continue;
     if (SYNCED_KINDS.includes(kind)) {
@@ -534,18 +546,6 @@ async function loadUserData(user, fallbackName) {
   return { removed: false };
 }
 
-async function loadLearners() {
-  try {
-    const qs = await getDocs(collection(db, "users"));
-    learners = qs.docs
-      .map((d) => ({ uid: d.id, ...d.data() }))
-      .filter((u) => u.removed !== true)
-      .map((u) => ({ ...u, counts: u.counts || { programmes: 0, notes: 0, homework: 0, homeworkDone: 0 } }));
-  } catch (e) {
-    console.warn("StudyNest: could not load the learner list", e);
-    learners = [];
-  }
-}
 
 // All subjects the user has typed anywhere — used only as suggestions.
 function allSubjects() {
@@ -586,7 +586,7 @@ function progNameOf(id) {
 }
 
 // ---- Attachments:
-const ATTACH_MAX = 10 * 1024 * 1024;
+const ATTACH_MAX = 2 * 1024 * 1024; // attachments live in localStorage, so keep them small and honest
 function downscaleImage(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -618,7 +618,7 @@ async function fileToAttachment(file) {
       return { id: uid(), kind: "image", name: file.name, size: file.size, dataUrl };
     } catch { return { error: "That picture could not be read. Please try another picture." }; }
   }
-  if (file.size > ATTACH_MAX) return { error: "File too big (max 10 MB): " + file.name };
+  if (file.size > ATTACH_MAX) return { error: "File too big (max 2 MB, stored in this browser): " + file.name };
   const dataUrl = await new Promise((resolve) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result);
@@ -654,11 +654,11 @@ function embedUrl(url) {
   return null;
 }
 function attachIcon(a) {
-  if (a.kind === "link") return "🔗";
-  if (a.kind === "image") return "🖼️";
-  if (a.mime && a.mime.startsWith("video/")) return "🎬";
-  if (a.mime && a.mime.startsWith("audio/")) return "🎵";
-  return "📄";
+  if (a.kind === "link") return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+  if (a.kind === "image") return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>`;
+  if (a.mime && a.mime.startsWith("video/")) return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3"/></svg>`;
+  if (a.mime && a.mime.startsWith("audio/")) return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
+  return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>`;
 }
 function kindLabel(a) {
   if (a.kind === "link") return "Link";
@@ -677,18 +677,18 @@ function attachItemHTML(a, kind, itemId) {
   if (a.kind === "link") {
     const embed = embedUrl(a.url);
     if (embed) {
-      return `<div class="attach attach-wide"><iframe class="attach-embed" src="${esc(embed)}" title="${esc(a.name)}" allowfullscreen></iframe><div class="attach-row"><span>🔗 ${esc(a.name)}</span><span><a href="${esc(a.url)}" target="_blank" rel="noopener">Open link</a> ${del}</span></div></div>`;
+      return `<div class="attach attach-wide"><iframe class="attach-embed" src="${esc(embed)}" title="${esc(a.name)}" allowfullscreen></iframe><div class="attach-row"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> ${esc(a.name)}</span><span><a href="${esc(a.url)}" target="_blank" rel="noopener">Open link</a> ${del}</span></div></div>`;
     }
-    return `<div class="attach attach-file-row"><span>🔗 ${esc(a.name)}</span><span><a href="${esc(a.url)}" target="_blank" rel="noopener">Open link</a> ${del}</span></div>`;
+    return `<div class="attach attach-file-row"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> ${esc(a.name)}</span><span><a href="${esc(a.url)}" target="_blank" rel="noopener">Open link</a> ${del}</span></div>`;
   }
   if (a.mime && a.mime.startsWith("video/")) {
-    return `<div class="attach attach-wide"><video controls src="${a.dataUrl}"></video><div class="attach-row"><span>🎬 ${esc(a.name)}</span>${del}</div></div>`;
+    return `<div class="attach attach-wide"><video controls src="${a.dataUrl}"></video><div class="attach-row"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3"/></svg> ${esc(a.name)}</span>${del}</div></div>`;
   }
   if (a.mime && a.mime.startsWith("audio/")) {
-    return `<div class="attach attach-wide"><audio controls src="${a.dataUrl}"></audio><div class="attach-row"><span>🎵 ${esc(a.name)}</span>${del}</div></div>`;
+    return `<div class="attach attach-wide"><audio controls src="${a.dataUrl}"></audio><div class="attach-row"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> ${esc(a.name)}</span>${del}</div></div>`;
   }
   if (a.mime === "application/pdf") {
-    return `<div class="attach attach-wide"><div class="attach-file-row"><span>📄 ${esc(a.name)}</span><span><button type="button" data-pdf-toggle="${kind}|${itemId}|${a.id}">View PDF</button> ${del}</span></div><div class="attach-pdf-view hidden" data-pdf-view="${kind}|${itemId}|${a.id}"><iframe src="${a.dataUrl}" width="100%" height="400" title="${esc(a.name)}"></iframe></div></div>`;
+    return `<div class="attach attach-wide"><div class="attach-file-row"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg> ${esc(a.name)}</span><span><button type="button" data-pdf-toggle="${kind}|${itemId}|${a.id}">View PDF</button> ${del}</span></div><div class="attach-pdf-view hidden" data-pdf-view="${kind}|${itemId}|${a.id}"><iframe src="${a.dataUrl}" width="100%" height="400" title="${esc(a.name)}"></iframe></div></div>`;
   }
   const size = a.size ? ` <small>(${(a.size / 1024).toFixed(0)} KB)</small>` : "";
   return `<div class="attach attach-file-row"><span>${attachIcon(a)} ${esc(a.name)} <small>· ${kindLabel(a)}</small></span><span><a href="${a.dataUrl}" download="${esc(a.name)}">Download</a>${size} ${del}</span></div>`;
@@ -714,7 +714,7 @@ function setupAttachPicker(key) {
   if (fileEl) fileEl.addEventListener("change", async (e) => {
     for (const f of [...e.target.files]) {
       const res = await fileToAttachment(f);
-      if (res.error) { alert(res.error); continue; }
+      if (res.error) { toast(res.error); continue; }
       pendingAttach[key].push(res);
     }
     e.target.value = "";
@@ -723,7 +723,7 @@ function setupAttachPicker(key) {
   const addBtn = $(key + "AttachAddLink");
   if (addBtn) addBtn.addEventListener("click", () => {
     const url = normaliseLink($(key + "AttachUrl").value);
-    if (!url) { alert("Please paste a valid link, starting with http:// or https://"); return; }
+    if (!url) { toast("Please paste a valid link, starting with http:// or https://"); return; }
     const title = $(key + "AttachTitle").value.trim();
     pendingAttach[key].push({ id: uid(), kind: "link", name: title || url, url });
     $(key + "AttachUrl").value = "";
@@ -739,8 +739,8 @@ function saveItemWithAttachments(kind, items, item) {
     if (item.attachments) item.attachments = [];
     if (item.cover) delete item.cover;
     try { saveAll(kind, items); }
-    catch (e2) { alert("Your device storage is full, so this could not be saved. Try deleting something old first."); return false; }
-    alert("Your device storage is full, so this was saved without its attachment(s). Try a smaller picture.");
+    catch (e2) { toast("Your device storage is full, so this could not be saved. Try deleting something old first."); return false; }
+    toast("Your device storage is full, so this was saved without its attachment(s). Try a smaller picture.");
     return true;
   }
 }
@@ -760,11 +760,12 @@ function savePageAttachments(page, atts) {
   catch (e) {
     item.attachments = [];
     try { saveAll("pageattachments", items); } catch (e2) { /* still full */ }
-    alert("Your device storage is full, so this attachment was not saved. Try a smaller picture.");
+    toast("Your device storage is full, so this attachment was not saved. Try a smaller picture.");
     return false;
   }
 }
 function renderPageAttachments(page) {
+  if (!document.getElementById(page + "AttachList")) return;
   const el = $(page + "AttachList");
   if (!el) return;
   const atts = getPageAttachments(page);
@@ -780,7 +781,7 @@ function setupPageAttachments(page) {
   if (fileEl) fileEl.addEventListener("change", async (e) => {
     for (const f of [...e.target.files]) {
       const res = await fileToAttachment(f);
-      if (res.error) { alert(res.error); continue; }
+      if (res.error) { toast(res.error); continue; }
       const atts = getPageAttachments(page);
       atts.push(res);
       if (!savePageAttachments(page, atts)) break;
@@ -797,7 +798,7 @@ function setupPageAttachments(page) {
   const saveBtn = $(page + "AttachSaveLink");
   if (saveBtn) saveBtn.addEventListener("click", () => {
     const url = normaliseLink($(page + "AttachUrl").value);
-    if (!url) { alert("Please paste a valid link, starting with http:// or https://"); return; }
+    if (!url) { toast("Please paste a valid link, starting with http:// or https://"); return; }
     const title = $(page + "AttachTitle").value.trim();
     const atts = getPageAttachments(page);
     atts.push({ id: uid(), kind: "link", name: title || url, url });
@@ -809,7 +810,7 @@ function setupPageAttachments(page) {
     }
   });
 }
-PAGE_ATTACH_PAGES.forEach(setupPageAttachments);
+PAGE_ATTACH_PAGES.forEach((p) => { if (document.getElementById(p + "AttachList")) setupPageAttachments(p); });
 
 // ---- Per-item colour (optional):
 const pendingColour = { prog: "", note: "", hw: "", goal: "", res: "", date: "" };
@@ -1218,8 +1219,8 @@ function renderProgDetail(id) {
       <h2>Programme attachments</h2>
       <div id="progDetailAttachList">${attachListHTML(p.attachments, "programmes", p.id) || "<p class='muted'>Nothing attached yet.</p>"}</div>
       <div class="attach-actions">
-        <label class="btn outline-pill attach-file-btn">📎 Attach picture, PDF, video or file<input type="file" id="progDetailAttachFile" multiple hidden></label>
-        <button class="btn attach-link-btn" id="progDetailAttachAddLinkBtn" type="button">🔗 Add a link</button>
+        <label class="btn outline-pill attach-file-btn"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 1 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48"/></svg> Attach picture, PDF, video or file<input type="file" id="progDetailAttachFile" multiple hidden></label>
+        <button class="btn attach-link-btn" id="progDetailAttachAddLinkBtn" type="button"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Add a link</button>
       </div>
       <div class="attach-link-form hidden" id="progDetailAttachLinkForm">
         <input id="progDetailAttachUrl" type="text" placeholder="Paste a link https://...">
@@ -1246,7 +1247,7 @@ function renderProgDetail(id) {
     if (!pp) return;
     for (const f of [...e.target.files]) {
       const res = await fileToAttachment(f);
-      if (res.error) { alert(res.error); continue; }
+      if (res.error) { toast(res.error); continue; }
       pp.attachments = [...(pp.attachments || []), res];
     }
     saveItemWithAttachments("programmes", progs2, pp);
@@ -1262,7 +1263,7 @@ function renderProgDetail(id) {
   const saveLink = $("progDetailAttachSaveLink");
   if (saveLink) saveLink.onclick = () => {
     const url = normaliseLink($("progDetailAttachUrl").value);
-    if (!url) { alert("Please paste a valid link, starting with http:// or https://"); return; }
+    if (!url) { toast("Please paste a valid link, starting with http:// or https://"); return; }
     const title = $("progDetailAttachTitle").value.trim();
     const progs2 = getAll("programmes");
     const pp = progs2.find((x) => x.id === currentDetailProgId);
@@ -1310,7 +1311,7 @@ function noteCard(n, compact) {
   const isConfirming = pendingDelete && pendingDelete.kind === "notes" && pendingDelete.id === n.id;
   return `<article class="item note-card ${n.pinned ? "pinned" : ""}" style="${colourStyle(n.colour)}; ${colourTint(n.colour)}">
     <div class="row"><button type="button" class="note-title-btn" data-edit-note="${n.id}">${esc(n.title)}</button>
-    <span><button type="button" class="pin-btn${n.pinned ? " pinned" : ""}" data-pin-note="${n.id}" aria-label="Pin note">${n.pinned ? "📌" : "📍"}</button> <button type="button" data-edit-note="${n.id}">Edit</button> <button type="button" data-del-note="${n.id}" aria-label="Delete note">🗑️</button></span></div>
+    <span><button type="button" class="pin-btn${n.pinned ? " pinned" : ""}" data-pin-note="${n.id}" aria-label="Pin note"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3z"/></svg></button> <button type="button" data-edit-note="${n.id}">Edit</button> <button type="button" data-del-note="${n.id}" aria-label="Delete note"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></span></div>
     ${isConfirming ? `<div class="remove-confirm"><p><strong>Delete this note?</strong></p><p><button class="btn primary" data-confirm-del type="button">Delete</button> <button class="btn ghost" data-cancel-del type="button">Keep</button></p></div>` : ""}
     <p class="note-body-preview">${esc(n.body)}</p>
     <div class="item-foot"><span class="chip">${colourDot(n.colour)}${esc(progNameOf(n.progId))}${n.subject ? " · " + esc(n.subject) : ""}</span>${colourChip(n.colour)}<span>Updated ${esc(fmtDateLong((n.updatedAt || n.created || "").slice(0, 10)))}</span></div>
@@ -1355,7 +1356,7 @@ function dueBadge(h) {
   if (h.due < today) return `<span class="pill red">Overdue · ${esc(h.due)}</span>`;
   if (h.due === today) return `<span class="pill amber">Due today</span>`;
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-  if (h.due === tomorrow.toISOString().slice(0, 10)) return `<span class="pill amber">Due tomorrow</span>`;
+  if (h.due === localDateStr(tomorrow)) return `<span class="pill amber">Due tomorrow</span>`;
   return `<span class="pill grey">Due ${esc(h.due)}</span>`;
 }
 function hwItem(h, progs) {
@@ -1368,7 +1369,7 @@ function hwItem(h, progs) {
     ${h.details ? `<p>${esc(h.details)}</p>` : ""}
     ${dueBadge(h)}${h.priority === "High" ? `<span class="pill red">High priority</span>` : ""}${h.priority === "Low" ? `<span class="pill grey">Low priority</span>` : ""}${colourChip(h.colour)}
     ${overdue ? `<span class="overdue"> · OVERDUE</span>` : ""}
-    ${h.file ? `<p>📎 <a href="${h.file.dataUrl}" download="${esc(h.file.name)}">${esc(h.file.name)}</a> <small>(${(h.file.size / 1024).toFixed(0)} KB)</small></p>` : ""}
+    ${h.file ? `<p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 1 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48"/></svg> <a href="${h.file.dataUrl}" download="${esc(h.file.name)}">${esc(h.file.name)}</a> <small>(${(h.file.size / 1024).toFixed(0)} KB)</small></p>` : ""}
     ${attachListHTML(h.attachments, "homework", h.id)}</div></div></div>`;
 }
 function overdueCount() {
@@ -1446,7 +1447,7 @@ function refreshCalendar() {
     const specials = specialDatesOn(date);
     const chips = [];
     items.slice(0, 2).forEach((h) => chips.push(hwChip(h)));
-    specials.slice(0, Math.max(0, 2 - chips.length)).forEach((s) => chips.push(`<span class="cal-chip special">${s.type === "Birthday" ? "🎂" : "📌"} ${esc(s.title)}</span>`));
+    specials.slice(0, Math.max(0, 2 - chips.length)).forEach((s) => chips.push(`<span class="cal-chip special"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21h16M5 21v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6"/><path d="M12 9V5M12 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg> ${esc(s.title)}</span>`));
     const extra = (items.length + specials.length) - chips.length;
     cells += `<div class="cal-day ${date === today ? "today" : ""} ${date === selectedCalDate ? "selected" : ""} ${outMonth ? "out-month" : ""}" data-cal-date="${date}"><span class="cal-num">${num}</span>${chips.join("")}${extra > 0 ? `<span class="cal-more">+${extra} more</span>` : ""}</div>`;
   }
@@ -1459,7 +1460,7 @@ function refreshCalendar() {
   $("calDueList").innerHTML = dueSel.length ? dueSel.map((h) => hwItem(h, progs)).join("") : "<p class='muted'>Nothing due on this day.</p>";
   
   const weekEnd = new Date(); weekEnd.setDate(weekEnd.getDate() + 6);
-  const weekEndStr = weekEnd.toISOString().slice(0, 10);
+  const weekEndStr = localDateStr(weekEnd);
   const dueWeek = [...getAll("homework")]
     .filter((h) => h.status !== "done" && h.due && h.due >= today && h.due <= weekEndStr)
     .sort((a, b) => a.due.localeCompare(b.due));
@@ -1483,7 +1484,7 @@ function refreshDateList() {
     const shown = s.yearly
       ? `${parseInt(d, 10)} ${new Date(2000, parseInt(m, 10) - 1, 1).toLocaleDateString("en-GB", { month: "long" })} · every year`
       : fmtDateLong(s.date);
-    return `<div class="item" style="${colourStyle(s.colour)}; ${colourTint(s.colour)}"><div class="row"><strong>${s.type === "Birthday" ? "🎂" : "📌"} ${esc(s.title)}</strong>
+    return `<div class="item" style="${colourStyle(s.colour)}; ${colourTint(s.colour)}"><div class="row"><strong><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21h16M5 21v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6"/><path d="M12 9V5M12 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg> ${esc(s.title)}</strong>
     <span><button type="button" data-edit-date="${s.id}">Edit</button> <button type="button" data-del-date="${s.id}">Delete</button></span></div>
     <small>${colourDot(s.colour)}${shown} · ${esc(s.type)}${s.note ? ` · ${esc(s.note)}` : ""}</small>${colourChip(s.colour)}${attachListHTML(s.attachments, "dates", s.id)}</div>`;
   }).join("") : "<p class='muted'>No special dates yet — click a day on the calendar and save your first one.</p>";
@@ -1596,15 +1597,15 @@ function refreshResources() {
   sel.style.display = getAll("resources").length ? "" : "none";
   renderColourFilter("resColourFilter", "resources", resColourFilter, (c) => { resColourFilter = c; refreshResources(); });
   $("resList").innerHTML = res.length ? res.map((r) => {
-    const icon = r.link ? "🔗" : "📁";
+    const icon = r.link ? `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>` : `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
     return `<div class="item" style="${colourStyle(r.colour)}; ${colourTint(r.colour)}"><div class="hw-main">
       <span class="feature-icon" style="flex:0 0 36px">${icon}</span>
       <div style="flex:1"><div class="row"><strong>${esc(r.title)}</strong>
       <span><button type="button" data-edit-res="${r.id}">Edit</button> <button type="button" data-del-res="${r.id}">Delete</button></span></div>
       <small>${colourDot(r.colour)}${esc(progNameOf(r.progId))}${r.subject ? " · " + esc(r.subject) : ""}</small>
       ${r.note ? `<p>${esc(r.note)}</p>` : ""}
-      ${r.link ? `<p>🔗 <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.link)}</a></p>` : ""}
-      ${r.file ? `<p>📎 <a href="${r.file.dataUrl}" download="${esc(r.file.name)}">${esc(r.file.name)}</a> <small>(${(r.file.size / 1024).toFixed(0)} KB)</small></p>` : ""}
+      ${r.link ? `<p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> <a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.link)}</a></p>` : ""}
+      ${r.file ? `<p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 1 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48"/></svg> <a href="${r.file.dataUrl}" download="${esc(r.file.name)}">${esc(r.file.name)}</a> <small>(${(r.file.size / 1024).toFixed(0)} KB)</small></p>` : ""}
       <p>${colourChip(r.colour)}
       ${r.link ? `<a class="btn outline-pill" href="${esc(r.link)}" target="_blank" rel="noopener" style="text-decoration:none">Open link</a>` : ""}
       ${r.file ? `<a class="btn outline-pill" href="${r.file.dataUrl}" download="${esc(r.file.name)}" style="text-decoration:none">Download</a>` : ""}</p>
@@ -1682,7 +1683,7 @@ function weekStudyMinutes() {
   let total = 0;
   for (let i = 0; i < 7; i++) {
     const d = new Date(); d.setDate(d.getDate() - i);
-    total += log[d.toISOString().slice(0, 10)] || 0;
+    total += log[localDateStr(d)] || 0;
   }
   return total;
 }
@@ -1701,7 +1702,7 @@ function refreshTimerSessions() {
   if (!el) return;
   const list = timerSessions().slice(0, 6);
   el.innerHTML = list.length
-    ? list.map((s) => `<div class="item"><div class="row"><strong>${s.minutes} min · ${(s.mode || s.kind) === "study" ? "Study" : "Break"}</strong><span>${esc(s.date)} <button type="button" data-del-session="${s.id}" aria-label="Delete session">🗑️</button></span></div></div>`).join("")
+    ? list.map((s) => `<div class="item"><div class="row"><strong>${s.minutes} min · ${(s.mode || s.kind) === "study" ? "Study" : "Break"}</strong><span>${esc(s.date)} <button type="button" data-del-session="${s.id}" aria-label="Delete session"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></span></div></div>`).join("")
     : "<p class='muted'>No finished sessions yet — finish a study round or add minutes by hand.</p>";
 }
 function refreshTimerWeekChart() {
@@ -1711,7 +1712,7 @@ function refreshTimerWeekChart() {
   const days = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
-    const ds = d.toISOString().slice(0, 10);
+    const ds = localDateStr(d);
     days.push({ label: i === 0 ? "Today" : d.toLocaleDateString("en-GB", { weekday: "short" }), min: log[ds] || 0 });
   }
   const max = Math.max(1, ...days.map((d) => d.min));
@@ -1907,8 +1908,8 @@ function refreshReport() {
   const today = new Date();
   const mon = mondayOfWeek(today);
   const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
-  const monStr = mon.toISOString().slice(0, 10);
-  const sunStr = sun.toISOString().slice(0, 10);
+  const monStr = localDateStr(mon);
+  const sunStr = localDateStr(sun);
   const fmtShort = (d) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   $("repWeekTitle").textContent = `Your week so far · ${fmtShort(mon)} – ${fmtShort(sun)}`;
   const doneHw = getAll("homework").filter((h) => h.status === "done" && h.doneAt && h.doneAt >= monStr && h.doneAt <= sunStr).length;
@@ -1920,7 +1921,7 @@ function refreshReport() {
   const days = [];
   for (let i = 0; i < 7; i++) {
     const d = new Date(mon); d.setDate(d.getDate() + i);
-    const ds = d.toISOString().slice(0, 10);
+    const ds = localDateStr(d);
     const m = log[ds] || 0;
     studyMin += m;
     const notesDay = getAll("notes").filter((n) => (n.created || "").slice(0, 10) === ds).length;
@@ -2037,7 +2038,7 @@ $("profileCancelBtn").onclick = () => { profileEditing = false; refreshProfile()
 $("photoInput").onchange = (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  if (!file.type.startsWith("image/")) { alert("Please choose a picture file."); return; }
+  if (!file.type.startsWith("image/")) { toast("Please choose a picture file."); return; }
   const reader = new FileReader();
   reader.onload = () => {
     const img = new Image();
@@ -2085,73 +2086,21 @@ $("copyCvBtn").onclick = async () => {
   setTimeout(() => $("cvCopied").classList.add("hidden"), 2000);
 };
 
-// Owner view:
-function refreshOwnerList() {
-  $("ownerSection").classList.toggle("hidden", !isOwner());
-  if (!isOwner()) return;
-  const users = learners;
-  $("ownerList").innerHTML = users.length ? users.map((u) => {
-    const p = u.profile || {};
-    const from = [p.city, p.country].filter(Boolean).join(", ");
-    return `<div class="item"><div class="profile-head">
-      <div class="avatar">${avatarHTML(u)}</div>
-      <div><strong>${esc(u.name)}</strong>${isOwnerUser(u.email) ? ` <span class="pill green">Owner</span>` : ""}<br><small>${esc(u.email)}</small></div>
-    </div>
-    ${from ? `<p>From ${esc(from)}</p>` : ""}
-    ${[p.level, p.school].filter(Boolean).join(" — ") ? `<p>${esc([p.level, p.school].filter(Boolean).join(" — "))}</p>` : ""}
-    ${p.subjects ? `<p>Studying ${esc(p.subjects)}</p>` : ""}
-    ${p.bio ? `<p>${esc(p.bio)}</p>` : ""}
-    ${!u.profile ? `<p class="muted">No profile details saved yet.</p>` : ""}</div>`;
-  }).join("") : "<p class='muted'>No learners registered yet.</p>";
-}
-
-// ---- Owner panel ----
-let pendingRemoveEmail = null;
+// Owner tools: motivational sentence only. Learner data is private per
+// account (see firestore.rules); there is no learner list in this app.
 function refreshOwnerPanel() {
-  $("ownerMenuItem").classList.toggle("hidden", !isOwner());
+  const item = $("ownerMenuItem");
+  if (item) item.classList.toggle("hidden", !isOwner());
   if (!isOwner()) return;
-  const users = learners;
-  let totalProgs = 0, totalNotes = 0, totalHw = 0;
-  users.forEach((u) => {
-    const c = userDataCounts(u.email);
-    totalProgs += c.programmes; totalNotes += c.notes; totalHw += c.homework;
-  });
-  $("ownTotalLearners").textContent = users.length;
-  $("ownTotalProgrammes").textContent = totalProgs;
-  $("ownTotalNotes").textContent = totalNotes;
-  $("ownTotalHomework").textContent = totalHw;
-  // Motivational sentence
   const m = getMotivation();
-  $("ownerMotivationInput").value = m.text || "";
-  $("ownerMotivationRemove").classList.toggle("hidden", !m.text);
-  $("ownerMotivationNow").textContent = m.text
+  const input = $("ownerMotivationInput");
+  if (input) input.value = m.text || "";
+  const remove = $("ownerMotivationRemove");
+  if (remove) remove.classList.toggle("hidden", !m.text);
+  const now = $("ownerMotivationNow");
+  if (now) now.textContent = m.text
     ? `Showing now: "${m.text}" — ${m.likes.length} likes, ${m.dislikes.length} dislikes.`
     : "No motivational sentence yet.";
-  $("ownerLearnerCount").textContent = users.length + (users.length === 1 ? " learner" : " learners");
-  // Every learner
-  $("ownerPanelList").innerHTML = users.length ? users.map((u) => {
-    const p = u.profile || {};
-    const c = userDataCounts(u.email);
-    const from = [p.city, p.country].filter(Boolean).join(", ");
-    const joined = u.created ? fmtDateLong(u.created.slice(0, 10)) : "—";
-    const isSelf = u.email === currentUser.email;
-    const hasProfileDetails = from || p.level || p.school || p.subjects || p.bio;
-    const removeBox = pendingRemoveEmail === u.email
-      ? `<div class="remove-confirm"><p><strong>Remove ${esc(u.name)}'s account?</strong> Their programmes, notes and homework will be deleted too. This cannot be undone.</p><p><button class="btn primary" data-confirm-remove="${esc(u.email)}" type="button">Yes, remove ${esc(u.name)}</button> <button class="btn ghost" data-cancel-remove type="button">Keep account</button></p></div>`
-      : `<p><button class="btn ghost" data-remove-learner="${esc(u.email)}" type="button">Remove learner</button></p>`;
-    return `<div class="item"><div class="profile-head">
-      <div class="avatar">${avatarHTML(u)}</div>
-      <div><strong>${esc(u.name)}</strong>${isSelf ? ` <span class="pill green">Owner</span>` : ""}<br><small>${esc(u.email)}</small></div>
-    </div>
-    ${from ? `<p>From ${esc(from)}</p>` : ""}
-    ${p.level ? `<p>${esc(p.level)}</p>` : ""}
-    ${p.school ? `<p>${esc(p.school)}</p>` : ""}
-    ${p.subjects ? `<p>Studying ${esc(p.subjects)}</p>` : ""}
-    ${p.bio ? `<p>${esc(p.bio)}</p>` : ""}
-    ${!hasProfileDetails ? `<p class="muted">No profile details saved yet.</p>` : ""}
-    <p class="muted">Joined ${esc(joined)} · ${c.programmes} ${plural(c.programmes, "programme", "programmes")} · ${c.notes} ${plural(c.notes, "note", "notes")} · ${c.homework} homework · ${c.homeworkDone} done</p>
-    ${isSelf ? "" : removeBox}</div>`;
-  }).join("") : "<p class='muted'>No learners registered yet.</p>";
 }
 
 // Motivational sentence
@@ -2213,7 +2162,7 @@ function editHw(id) {
   $("hwPriority").value = h.priority || "Normal";
   $("hwStatus").value = h.status || "todo";
   $("hwFileExisting").innerHTML = h.file
-    ? `<p>📎 <a href="${h.file.dataUrl}" download="${esc(h.file.name)}">${esc(h.file.name)}</a> <small>(${(h.file.size / 1024).toFixed(0)} KB)</small> <button type="button" class="btn ghost" data-remove-hwfile="${h.id}">Remove</button></p>` : "";
+    ? `<p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 1 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48"/></svg> <a href="${h.file.dataUrl}" download="${esc(h.file.name)}">${esc(h.file.name)}</a> <small>(${(h.file.size / 1024).toFixed(0)} KB)</small> <button type="button" class="btn ghost" data-remove-hwfile="${h.id}">Remove</button></p>` : "";
   renderColourPickers();
   setEditing("homework", id);
   openSheet("homework", "Edit homework");
@@ -2243,7 +2192,7 @@ function editRes(id) {
   $("resLink").value = r.link || "";
   $("resNote").value = r.note || "";
   $("resFileExisting").innerHTML = r.file
-    ? `<p>📎 <a href="${r.file.dataUrl}" download="${esc(r.file.name)}">${esc(r.file.name)}</a> <small>(${(r.file.size / 1024).toFixed(0)} KB)</small> <button type="button" class="btn ghost" data-remove-resfile="${r.id}">Remove</button></p>` : "";
+    ? `<p><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 1 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48"/></svg> <a href="${r.file.dataUrl}" download="${esc(r.file.name)}">${esc(r.file.name)}</a> <small>(${(r.file.size / 1024).toFixed(0)} KB)</small> <button type="button" class="btn ghost" data-remove-resfile="${r.id}">Remove</button></p>` : "";
   renderColourPickers();
   setEditing("resources", id);
   openSheet("resources", "Edit resource");
@@ -2370,7 +2319,7 @@ $("hwForm").onsubmit = (e) => {
       }
       setEditing(null);
     } else {
-      if (!task) { alert("Please write the task, or attach a file."); return; }
+      if (!task) { toast("Please write the task, or attach a file."); return; }
       const item = {
         id: uid(), progId: resolveProgId($("hwProg").value), subject: $("hwSubject").value.trim(),
         task, details: $("hwDetails").value.trim(),
@@ -2392,7 +2341,7 @@ $("hwForm").onsubmit = (e) => {
     refreshAll();
   };
   if (file) {
-    if (file.size > ATTACH_MAX) { alert("That file is too big to save in the browser (over 10 MB). Please use a smaller file, or add its link instead."); return; }
+    if (file.size > ATTACH_MAX) { toast("That file is too big to save in the browser (over 2 MB). Please use a smaller file, or add its link instead."); return; }
     const reader = new FileReader();
     reader.onload = () => addHw({ name: file.name, size: file.size, dataUrl: reader.result });
     reader.readAsDataURL(file);
@@ -2475,7 +2424,7 @@ $("resForm").onsubmit = (e) => {
     refreshAll();
   };
   if (file) {
-    if (file.size > ATTACH_MAX) { alert("That file is too big to save in the browser (over 10 MB). Please use a smaller file, or add its link instead."); return; }
+    if (file.size > ATTACH_MAX) { toast("That file is too big to save in the browser (over 2 MB). Please use a smaller file, or add its link instead."); return; }
     const reader = new FileReader();
     reader.onload = () => addRes({ name: file.name, size: file.size, dataUrl: reader.result });
     reader.readAsDataURL(file);
@@ -2603,45 +2552,6 @@ document.addEventListener("click", (e) => {
     refreshTimerPanel();
     return;
   }
-  if (t.dataset.removeLearner) {
-    // Owner panel only:
-    const email = t.dataset.removeLearner;
-    if (email === currentUser.email) return;
-    pendingRemoveEmail = email;
-    refreshOwnerPanel();
-    return;
-  }
-   if (t.dataset.confirmRemove) {
-  // Owner panel only: mark the learner "removed" so they cannot sign
-  // back in. (Their Firebase login itself cannot be deleted from a
-  // website — that needs the Firebase console.)
-  const email = t.dataset.confirmRemove;
-  const target = learners.find((u) => u.email === email);
-  if (!target || email === currentUser.email) return;
-  (async () => {
-    try {
-      const m = getMotivation(); // also remove their motivation votes
-      m.likes = m.likes.filter((u) => u !== target.uid);
-      m.dislikes = m.dislikes.filter((u) => u !== target.uid);
-      saveMotivation(m);
-      await setDoc(doc(db, "users", target.uid), { removed: true, email: target.email, name: target.name, created: target.created || "" }, { merge: true });
-    } catch (e) {
-      alert("Could not remove that learner: " + (e?.message || e));
-      return;
-    }
-    pendingRemoveEmail = null;
-    await loadLearners();
-    refreshMotivation();
-    refreshOwnerPanel();
-    refreshOwnerList();
-  })();
-  return;
-}
-  if (t.dataset.cancelRemove !== undefined) {
-    pendingRemoveEmail = null;
-    refreshOwnerPanel();
-    return;
-  }
 });
 $("exportBtn").onclick = () => {
   const data = {
@@ -2655,6 +2565,48 @@ $("exportBtn").onclick = () => {
   a.download = "studynest-export.json";
   a.click();
 };
+
+
+// ---- Demo mode: sample data, browser only, never saved to an account ----
+function enterDemo() {
+  demoMode = true;
+  fbUser = null;
+  const t = new Date(); const iso = (off) => { const d = new Date(t); d.setDate(d.getDate() + off); return localDateStr(d); };
+  currentUser = { uid: "demo", email: "demo@studynest.local", name: "Demo Learner", created: "", profile: null, emailVerified: true };
+  cache = {
+    programmes: [
+      { id: "demo-prog-1", name: "Computer Engineering (sample)", institution: "Sample University", category: "Bachelor's degree", goal: "Finish first year modules", description: "Sample programme shown in demo mode.", subjects: ["Calculus", "Programming", "Physics"], start: iso(-60), end: iso(300), status: "active", colour: "#3b5bdb", attachments: [], created: new Date().toISOString() },
+      { id: "demo-prog-2", name: "IELTS Preparation (sample)", institution: "", category: "Course", goal: "Band 7.5", description: "Sample language course.", subjects: ["Reading", "Writing"], start: iso(-20), end: iso(90), status: "active", colour: "#14b8a6", attachments: [], created: new Date().toISOString() },
+    ],
+    notes: [
+      { id: "demo-note-1", progId: "demo-prog-1", subject: "Calculus", title: "Limits — sample note", body: "A limit describes the value a function approaches. This is sample demo content.", pinned: true, colour: "", attachments: [], created: new Date().toISOString(), updatedAt: new Date().toISOString() },
+      { id: "demo-note-2", progId: "demo-prog-1", subject: "Programming", title: "Loops in C — sample note", body: "for, while and do while. Sample demo content.", pinned: false, colour: "", attachments: [], created: new Date().toISOString(), updatedAt: new Date().toISOString() },
+    ],
+    homework: [
+      { id: "demo-hw-1", progId: "demo-prog-1", subject: "Calculus", task: "Chapter 3 exercises (sample)", details: "Questions 1 to 10.", due: iso(1), priority: "High", status: "todo", done: false, doneAt: null, file: null, colour: "", attachments: [], created: new Date().toISOString() },
+      { id: "demo-hw-2", progId: "demo-prog-2", subject: "Writing", task: "Essay draft (sample)", details: "", due: iso(4), priority: "Normal", status: "inprogress", done: false, doneAt: null, file: null, colour: "", attachments: [], created: new Date().toISOString() },
+      { id: "demo-hw-3", progId: "demo-prog-1", subject: "Physics", task: "Lab report (sample)", details: "", due: iso(-2), priority: "Normal", status: "done", done: true, doneAt: iso(-2), file: null, colour: "", attachments: [], created: new Date().toISOString() },
+    ],
+    goals: [ { id: "demo-goal-1", progId: "demo-prog-1", title: "Finish 12 chapters (sample)", targetDate: iso(120), percent: 40, colour: "", attachments: [], created: new Date().toISOString() } ],
+    resources: [ { id: "demo-res-1", progId: "demo-prog-1", subject: "Calculus", title: "Sample resource link", link: "https://example.com", note: "Sample demo resource.", file: null, colour: "", attachments: [], created: new Date().toISOString() } ],
+    dates: [ { id: "demo-date-1", date: iso(7), title: "Sample exam", type: "Exam", note: "", yearly: false, created: new Date().toISOString(), colour: "", attachments: [] } ],
+    timersessions: [], pageattachments: [],
+    studylog: { [iso(-1)]: 45, [iso(-2)]: 60, [iso(0)]: 25 },
+    timersettings: { study: 25, break: 5 },
+  };
+  motivationCache = { text: "Small steps every day. (sample)", likes: [], dislikes: [] };
+  $("demoBanner").classList.remove("hidden");
+  showApp();
+}
+function exitDemo() {
+  demoMode = false;
+  currentUser = null;
+  cache = {};
+  $("demoBanner").classList.add("hidden");
+  showAuth();
+}
+$("demoBtn").onclick = enterDemo;
+$("demoExitBtn").onclick = exitDemo;
 
 function showApp() {
   $("authScreen").classList.add("hidden");
@@ -2688,6 +2640,7 @@ onAuthStateChanged(auth, (user) => {
   if (user) {
     enterApp(user, "");
   } else {
+    if (demoMode) return;
     fbUser = null;
     currentUser = null;
     loadPromise = null;
@@ -2699,97 +2652,3 @@ onAuthStateChanged(auth, (user) => {
     showAuth();
   }
 });
-
-setInterval(() => { document.querySelector(".robot-joint").style.display = isOwner() ? "" : "none"; }, 1000);
-
-const robotSlider = document.getElementById("shoulderSlider");
-if (robotSlider) {
-  robotSlider.addEventListener("input", () => {
-    const v = Number(robotSlider.value);
-    const frame = 1 + Math.round(v / 100 * 9);
-    document.getElementById("robotPose").src =
-      "robot-poses/robot-" + String(frame).padStart(2, "0") + ".jpg";
-    document.getElementById("shoulderVal").textContent = Math.round(v * 0.9);
-  });
-}
-function robotSay(text) {
-  document.getElementById("robotSpeech").textContent = text;
-  const u = new SpeechSynthesisUtterance(text);
-  const voices = speechSynthesis.getVoices();
-  u.voice = voices.find(v => v.name.includes("Google US English"))
-    || voices.find(v => v.name.includes("Samantha"))
-    || voices.find(v => v.lang.startsWith("en")) || null;
-  u.rate = 0.9;
-  u.pitch = 0.6;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
-}
-function moveHand(to) {
-  const s = document.getElementById("shoulderSlider");
-  const step = () => {
-    s.value = Number(s.value) + Math.sign(to - s.value) * 2;
-    s.dispatchEvent(new Event("input"));
-    if (Math.abs(to - s.value) > 2) setTimeout(step, 60);
-  };
-  step();
-}
-function robotBrain(words) {
-  if (words.startsWith("schedule")) {
-    const tomorrow = words.includes("tomorrow");
-    const d = new Date(); if (tomorrow) d.setDate(d.getDate() + 1);
-    const date = d.toISOString().slice(0, 10);
-    const title = words.replace("schedule", "").replace("today", "").replace("tomorrow", "").trim() || "Study";
-    const dates = getAll("dates");
-    dates.push({ id: uid(), date, title, type: "Study", note: "Added by robot voice", yearly: false, created: new Date().toISOString(), colour: "", attachments: [] });
-    saveAll("dates", dates); refreshAll();
-    return "Scheduled " + title + " for " + (tomorrow ? "tomorrow." : "today.");
-  }
-  if (words.startsWith("add homework")) {
-    const task = words.replace("add homework", "").trim() || "Voice homework";
-    const hw = getAll("homework");
-    hw.push({ id: uid(), progId: "", subject: "", task, details: "", due: "", priority: "normal", status: "todo", done: false, doneAt: null, file: null, colour: "", attachments: [], created: new Date().toISOString() });
-    saveAll("homework", hw); refreshAll();
-    return "Homework added: " + task;
-  }
-  if (words.includes("open timer")) { showTab("timer"); return "Opening timer."; }
-  if (words.includes("open homework")) { showTab("homework"); return "Opening homework."; }
-  if (words.includes("open notes")) { showTab("notes"); return "Opening notes."; }
-  if (words.includes("open calendar")) { showTab("calendar"); return "Opening calendar."; }
-  if (words.includes("open programmes") || words.includes("open programs")) { showTab("programmes"); return "Opening programmes."; }
-  if (words.includes("go home")) { showTab("home"); return "Going home."; }
-  if (words.includes("down")) { moveHand(0); return "Hand down."; }
-  if (words.includes("hand") || words.includes("shoulder")) { moveHand(100); return "Moving my hand."; }
-  if (words.includes("leg")) return "Leg movement is coming next.";
-  if (words.includes("hello") || words.includes("hi")) return "Hello Ananda. I am listening.";
-  if (words.includes("how are you")) return "I am good. How are you?";
-  if (words.includes("i am good") || words.includes("i'm good")) return "Great. Let us study together.";
-  if (words.includes("your name")) return "I do not have a name yet. You will choose my name.";
-  if (words.includes("who are you")) return "I am your humanoid robot, built by Ananda.";
-  if (words.includes("time")) return "The time is " + new Date().toLocaleTimeString();
-  if (words.includes("study")) return "Let us study. Small steps every day.";
-  if (words.includes("ielts")) return "IELTS first. Your exam is on 22 February 2027.";
-  if (words.includes("tired")) return "Rest a little, drink water, then study again.";
-  if (words.includes("sad")) return "I am here with you. One small step at a time.";
-  if (words.includes("thank")) return "You are welcome.";
-  if (words.includes("bye") || words.includes("stop")) return "Goodbye Ananda.";
-  if (words.includes("joke")) return "Why did the robot go to school? To improve his memory.";
-  return "I heard you. Say schedule, add homework, open timer, or move hand.";
-}
-function robotListen() {
-  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Rec) return;
-  const rec = new Rec();
-  rec.lang = "en-US";
-  rec.onresult = (e) => {
-    const words = e.results[0][0].transcript.toLowerCase();
-    robotSay(robotBrain(words));
-    if (!words.includes("bye") && !words.includes("stop"))
-      setTimeout(robotListen, 3500);
-  };
-  rec.onerror = () => setTimeout(robotListen, 1500);
-  rec.start();
-}
-document.getElementById("robotTalk").onclick = () => {
-  robotSay("Hello Ananda. I am listening.");
-  setTimeout(robotListen, 3000);
-};
