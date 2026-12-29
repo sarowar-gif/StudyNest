@@ -882,6 +882,23 @@ try {
   </div>
 </div>
 <script type="module" src="app.js"></script>
+<style>
+  #robot-joint { display: none !important; }
+  body.owner #robot-joint { display: block !important; }
+</style>
+<script>
+  // Robot: owner only
+  const OWNER_EMAIL = "Ananda127499@gmail.com";
+  function checkRobotOwner() {
+    try {
+      const sess = JSON.parse(localStorage.getItem("studynest:session") || "null");
+      document.body.classList.toggle("owner", !!(sess && sess.email === OWNER_EMAIL));
+    } catch (e) {}
+  }
+  checkRobotOwner();
+  setInterval(checkRobotOwner, 1000);
+</script>
+
 </body>
 </html>
 
