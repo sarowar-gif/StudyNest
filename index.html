@@ -20,7 +20,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e3a5f">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"StudyNest","applicationCategory":"EducationalApplication","description":"A free learner hub to store education programmes, notes and homework."}</script>
-<link rel="stylesheet" href="styles.css?v=20261229">
+<link rel="stylesheet" href="styles.css?v=20261229b">
 <script>
 // Apply the saved colour mode before first paint (no white flash in dark mode).
 try {
@@ -243,7 +243,7 @@ try {
           <div><h1>Programmes</h1><p class="muted">Everything you are studying, each in its own place.</p></div>
           <button class="btn primary" data-sheet="programmes" type="button">+ Programme</button>
         </div>
-        <div id="progGrid" class="prog-grid"></div>
+        <div id="progGrid" class="prog-grid"><p class="muted">No programmes yet — add your first one above.</p></div>
       </div>
     </div>
 
@@ -267,7 +267,7 @@ try {
           <select id="noteProgFilter" aria-label="Filter by programme"></select>
         </div>
         <div id="noteColourFilter" class="colour-filter hidden"></div>
-        <div id="notesGrid" class="notes-grid"></div>
+        <div id="notesGrid" class="notes-grid"><p class="muted">No notes yet — add your first note above.</p></div>
       </div>
     </div>
 
@@ -281,7 +281,7 @@ try {
         <input id="hwSearch" type="search" placeholder="Search homework...">
         <div id="hwFilterPills" class="filter-pills"></div>
         <div id="hwColourFilter" class="colour-filter hidden"></div>
-        <div id="hwList" class="list divided"></div>
+        <div id="hwList" class="list divided"><p class="muted">No homework here yet — add your first task above.</p></div>
       </div>
     </div>
 
@@ -356,7 +356,7 @@ try {
           <button class="btn primary" data-sheet="goals" type="button">+ Goal</button>
         </div>
         <div id="goalColourFilter" class="colour-filter hidden"></div>
-        <div id="goalList" class="goal-grid"></div>
+        <div id="goalList" class="goal-grid"><p class="muted">No goals yet — set your first target above.</p></div>
       </div>
     </div>
 
@@ -372,7 +372,7 @@ try {
           <select id="resProgFilter" aria-label="Filter by programme"></select>
         </div>
         <div id="resColourFilter" class="colour-filter hidden"></div>
-        <div id="resList" class="list divided"></div>
+        <div id="resList" class="list divided"><p class="muted">No resources yet — add your first link or file above.</p></div>
       </div>
     </div>
 
@@ -776,7 +776,7 @@ try {
     </div>
   </div>
 </div>
-<script type="module" src="app.js?v=20261229"></script>
+<script type="module" src="app.js?v=20261229b"></script>
 </body>
 </html>
 

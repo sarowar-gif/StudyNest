@@ -506,7 +506,7 @@ html[data-theme="dark"] .remove-confirm { background: #450a0a; border-color: #7f
 .cal-layout { display: grid; grid-template-columns: 1fr 330px; gap: 20px; align-items: start; }
 @media (max-width: 900px) { .cal-layout { grid-template-columns: 1fr; } }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cal-head h2 { margin: 0; }
+.cal-head h2 { margin: 0; flex: 1; text-align: center; }
 .cal-nav-btns { display: flex; gap: 8px; }
 .cal-grid {
   display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;

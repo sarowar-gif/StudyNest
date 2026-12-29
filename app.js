@@ -248,6 +248,7 @@ $("forgotLink").onclick = async (e) => {
 let loadPromise = null;
 let loadUid = null;
 function enterApp(user, fallbackName) {
+  if (demoMode) return Promise.resolve(); // demo data must never be overwritten by account load
   if (loadPromise && loadUid === user.uid) return loadPromise;
   loadUid = user.uid;
   fbUser = user;
@@ -255,6 +256,7 @@ function enterApp(user, fallbackName) {
     offlineMode = false;
     try {
       const res = await loadUserData(user, fallbackName);
+      if (demoMode || res.aborted) return;
       if (res.removed) {
         pendingAuthMessage = "This account was removed by the owner of StudyNest.";
         try { await fbSignOut(auth); } catch (e) { /* already signed out */ }
@@ -263,6 +265,7 @@ function enterApp(user, fallbackName) {
       applyTheme(savedThemeChoice());
       showApp();
     } catch (e) {
+      if (demoMode) return;
       console.warn("StudyNest: could not load from Firestore, using this device's saved copy.", e);
       currentUser = {
         uid: user.uid, email: user.email,
@@ -509,7 +512,9 @@ async function loadUserData(user, fallbackName) {
   const stashed = {};
   for (const kind of pending) stashed[kind] = readMirror(kind, null);
   for (const kind of SYNCED_KINDS) {
+    if (demoMode) return { aborted: true };
     const qs = await getDocs(collection(db, "users", uid, kind));
+    if (demoMode) return { aborted: true };
     const items = qs.docs.map((d) => ({ ...d.data(), id: d.id }));
     cache[kind] = mergeLocalAttachments(kind, items);
     lastSynced[kind] = new Map(items.map((it) => [it.id, JSON.stringify(stripForCloud(it))]));
@@ -529,7 +534,9 @@ async function loadUserData(user, fallbackName) {
     store.write(themeKey(uid), st.data().theme);
     store.write("studynest:theme", st.data().theme);
   }
+  if (demoMode) return { aborted: true };
   await loadMotivation();
+  if (demoMode) return { aborted: true };
   for (const kind of pending) {
     if (stashed[kind] === null || stashed[kind] === undefined) continue;
     if (SYNCED_KINDS.includes(kind)) {
@@ -1005,21 +1012,13 @@ function refreshAll() {
   $("statNotes").textContent = getAll("notes").length;
   $("emptyHome").classList.toggle("hidden", progs.length > 0);
   $("homeContent").classList.toggle("hidden", progs.length === 0);
-  refreshHome();
-  refreshProgrammes();
-  refreshNotes();
-  refreshHomework();
-  refreshCalendar();
-  refreshGoals();
-  refreshResources();
-  refreshReport();
-  refreshTimerPanel();
-  refreshMotivation();
-  refreshOwnerPanel();
-  refreshProfile();
-  refreshTopAccount();
-  refreshAllPageAttachments();
-  refreshSubjectSuggestions();
+  // One broken panel must never blank the rest of the app.
+  for (const refresh of [refreshHome, refreshProgrammes, refreshNotes, refreshHomework,
+    refreshCalendar, refreshGoals, refreshResources, refreshReport, refreshTimerPanel,
+    refreshMotivation, refreshOwnerPanel, refreshProfile, refreshTopAccount,
+    refreshAllPageAttachments, refreshSubjectSuggestions]) {
+    try { refresh(); } catch (e) { console.warn("StudyNest: a panel could not refresh", e); }
+  }
   if (hubTab === "progdetail" && currentDetailProgId) renderProgDetail(currentDetailProgId);
 }
 
@@ -1999,7 +1998,6 @@ function refreshProfile() {
     ["Goals achieved", `${goalsDone} of ${goals.length}`],
     ["Member since", joined],
   ].map(([k, v]) => `<div class="item"><div class="row"><span>${esc(k)}</span><strong>${esc(String(v))}</strong></div></div>`).join("");
-  refreshOwnerList();
 }
 $("editProfileBtn").onclick = () => {
   profileEditing = true;
@@ -2637,6 +2635,7 @@ function showAuth() {
 }
 // Boot: Firebase Authentication decides which screen to show.
 onAuthStateChanged(auth, (user) => {
+  if (demoMode) return; // entering demo wins over any late auth callback
   if (user) {
     enterApp(user, "");
   } else {
