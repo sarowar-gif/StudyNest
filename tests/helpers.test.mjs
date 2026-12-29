@@ -50,3 +50,12 @@ test("index has demo entry and social meta", () => {
   assert.match(html, /rel="icon"/);
   assert.doesNotMatch(html, /All registered learners/);
 });
+
+test("stat cards use SVG icons and round controls stay round", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.equal((html.match(/class="stat-icon"/g) || []).length, 4);
+  assert.doesNotMatch(css, /[\u{1F000}-\u{1FAFF}]/u);
+  assert.match(css, /\.check\{min-height:26px;min-width:26px;aspect-ratio:1/);
+  assert.match(css, /\.colour-swatch\{min-height:32px;min-width:32px;aspect-ratio:1/);
+});
