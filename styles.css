@@ -916,3 +916,4 @@ button,.btn,.menu-item{min-height:40px}
 #tab-home .section-head h2{margin:0;text-align:left}
 #tab-home .section-head .link-btn{position:static;margin-left:auto;flex:none}
 @media(max-width:700px){#demoBanner{align-items:flex-start}#demoBanner .verify-actions{margin-left:auto}#tab-home .home-hero::after{background:linear-gradient(90deg,rgba(13,18,32,.94),rgba(13,18,32,.72) 70%,rgba(13,18,32,.35))}#tab-home .section-head{margin-top:24px}}
+/* Layout polish redeploy 2026-12-31 */
